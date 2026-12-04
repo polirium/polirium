@@ -100,7 +100,6 @@ class TopCustomersWidget extends AbstractWidget
     public function render()
     {
         [$startDate, $endDate] = $this->getDateRange();
-        $saleTime = DB::raw('COALESCE(product_payments.completed_at, product_payments.created_at)');
         $paymentLines = DB::table('product_payment_products')
             ->selectRaw('product_payment_id, SUM(amount) AS total_quantity, SUM(total) AS line_total')
             ->groupBy('product_payment_id');
@@ -111,7 +110,8 @@ class TopCustomersWidget extends AbstractWidget
                 $join->on('payment_lines.product_payment_id', '=', 'product_payments.id');
             })
             ->where('product_payments.status', 'success')
-            ->whereBetween($saleTime, [$startDate, $endDate])
+            // Match the revenue period: later completion must not move an older sale into today.
+            ->whereBetween('product_payments.created_at', [$startDate, $endDate])
             ->when(user_branch(), function ($query, $branchId): void {
                 $query->where('product_payments.branch_id', $branchId);
             });
