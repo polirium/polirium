@@ -8,6 +8,10 @@ Route::prefix(admin_prefix())
     ->group(function () {
         Route::prefix('accountings')->name('accountings.')->group(function () {
             Route::get('ledger', 'VietnamLedgerController@index')->name('ledger')->middleware('can:accountings.ledger.view');
+            foreach (require __DIR__ . '/../config/ledger_sections.php' as $section => $item) {
+                Route::get('ledger/' . $section, 'VietnamLedgerController@section')
+                    ->defaults('section', $section)->name('ledger.' . $section)->middleware('can:accountings.ledger.view');
+            }
             Route::post('ledger/opening', 'VietnamLedgerController@opening')->name('ledger.opening')->middleware('can:accountings.ledger.view');
             Route::get('ledger/export', 'VietnamLedgerController@export')->name('ledger.export')
                 ->middleware(['can:accountings.ledger.view', 'can:accountings.ledger.export']);

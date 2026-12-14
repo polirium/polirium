@@ -15,12 +15,17 @@ final class VietnamLedger
         'TT152' => 'Hộ, cá nhân kinh doanh · TT152/2025',
     ];
 
-    public const KINDS = [
+    public const MANUAL = [
         'sale' => 'Bán hàng',
         'purchase' => 'Mua hàng',
         'receipt' => 'Thu tiền',
         'expense' => 'Chi tiền',
         'other' => 'Nghiệp vụ khác',
+    ];
+
+    public const KINDS = self::MANUAL + [
+        'sale_return' => 'Khách trả hàng', 'purchase_return' => 'Trả hàng nhập',
+        'cogs' => 'Giá vốn bán hàng', 'restore' => 'Hoàn giá vốn', 'closing' => 'Kết chuyển',
     ];
 
     public function book(int $branch, int $year): ?object
@@ -73,9 +78,24 @@ final class VietnamLedger
                 $this->check(! $entries->whereNull('posted_at')->whereNull('discarded_at')->exists(), 'Còn chứng từ chờ duyệt.');
                 $this->check($this->differences($book, $period)?->doesntExist() ?? false, 'Cần đối chiếu hóa đơn bán hàng trước khi khóa.');
                 $this->check($this->differences($book, $period, true)?->doesntExist() ?? true, 'Cần đối chiếu nhập hàng trước khi khóa.');
+                (new JournalAutomation($this))->assertCurrent($book, $period);
+                if ($this->entries($period->id)->where('source_key', 'closing:' . $period->id)->exists()) {
+                    $plan = (new BookStatements($this))->closing($book, $period);
+                    $this->check(! $plan['lines'] && ! $plan['blocked'], 'Phát sinh sau kết chuyển. Cần đảo và kết chuyển lại.');
+                }
                 $this->period($book, $month)->update(['closed_at' => now(), 'closed_by' => $actor]);
 
                 return;
+            }
+
+            if ($action === 'closing') {
+                $plan = (new BookStatements($this))->checkClosing($book, $period, $data['hash']);
+                $action = 'draft';
+                $data = [
+                    'date' => date('Y-m-t', strtotime(sprintf('%04d-%02d-01', $book->year, $month))),
+                    'kind' => 'closing', 'source_key' => 'closing:' . $period->id, 'source_hash' => $plan['hash'],
+                    'description' => 'Kết chuyển tháng ' . $month, 'reference' => 'KC-' . $month . '-' . bin2hex(random_bytes(4)),
+                ] + $plan;
             }
 
             if ($action === 'draft' || $action === 'reverse') {
@@ -99,6 +119,7 @@ final class VietnamLedger
                     $row += ['kind' => $original->kind, 'amount' => $original->amount,
                         'debit' => $original->credit, 'credit' => $original->debit, 'reversal_of' => $original->id];
                 } else {
+                    $row += array_intersect_key($data, array_flip(['source_key', 'source_hash']));
                     $row += ['kind' => $data['kind'], 'amount' => $data['amount'], 'partner' => $data['partner'] ?? null];
                     $this->check((bool) preg_match('/^[1-9][0-9]{0,17}$/D', (string) $row['amount']), 'Số tiền không hợp lệ.');
                     if ($book->regime !== 'TT152') {
@@ -142,7 +163,7 @@ final class VietnamLedger
             $this->check(! $entry->posted_at && ! $entry->discarded_at, 'Chứng từ đã xử lý.');
             if ($action === 'discard') {
                 DB::table('vn_entries')->where('id', $entry->id)->update([
-                    'discarded_at' => now(), 'discarded_by' => $actor, 'active_purchase_id' => null, 'active_sale_id' => null, 'reversal_of' => null,
+                    'discarded_at' => now(), 'discarded_by' => $actor, 'source_key' => null, 'active_purchase_id' => null, 'active_sale_id' => null, 'reversal_of' => null,
                 ]);
 
                 return;
@@ -150,7 +171,14 @@ final class VietnamLedger
             $this->check($action === 'post' && $entry->created_by != $actor, 'Cần người khác duyệt ghi sổ.');
             if ($entry->reversal_of) {
                 DB::table('vn_entries')->where('id', $entry->reversal_of)
-                    ->where('period_id', $period->id)->update(['active_purchase_id' => null, 'active_sale_id' => null]);
+                    ->where('period_id', $period->id)->update(['source_key' => null, 'active_purchase_id' => null, 'active_sale_id' => null]);
+            }
+            if ($entry->source_key) {
+                if ($entry->kind === 'closing') {
+                    (new BookStatements($this))->checkClosing($book, $period, $entry->source_hash);
+                } else {
+                    (new JournalAutomation($this))->verify($book, $period, $entry);
+                }
             }
             if ($entry->purchase_id) {
                 $this->check(DB::table('vendor_purchases')->where([
@@ -202,3 +230,4 @@ final class VietnamLedger
         return DB::query()->fromSub($missing->unionAll($stale), 'differences')->orderBy('id');
     }
 }
+

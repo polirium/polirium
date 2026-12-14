@@ -3,6 +3,8 @@
         <h2>{{ $tab==='home'?'Chứng từ gần đây':'Nhật ký chứng từ' }}</h2>
         @if($tab==='home')
             <a href="{{ $url('journal') }}">Xem tất cả ↗</a>
+        @elseif($tab==='review')
+            <span class="pill">{{ $pending }} chứng từ cần kiểm tra</span>
         @else
             <form class="tools no-print" method="get">
                 <input type="hidden" name="ym" value="{{ $ym }}"><input type="hidden" name="tab" value="journal">

@@ -98,7 +98,7 @@ final class JournalReport
                     $partner = $row->partner ?: 'Chưa gắn đối tượng';
                     $partners[$group][$partner][$key] = bcadd($partners[$group][$partner][$key] ?? '0', $current ? $amount : $signed, 0);
                 }
-                if ($current && $debit !== '911' && $credit !== '911') {
+                if ($current && $row->kind !== 'closing' && $debit !== '911' && $credit !== '911') {
                     if (in_array($group, ['511', '521'], true)) {
                         $income['revenue'] = bcsub($income['revenue'], $signed, 0);
                     } elseif ($group === '632') {

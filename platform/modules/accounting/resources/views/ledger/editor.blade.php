@@ -19,7 +19,7 @@
             <fieldset id="vn-normal" style="border:none;margin:14px 0;padding:0;min-width:0">
                 <div class="fields">
                     <label>Nghiệp vụ<select name="kind">
-                        @foreach($kinds as $k=>$label)<option value="{{ $k }}" @selected($k==='receipt')>{{ $label }}</option>@endforeach
+                        @foreach(\Polirium\Modules\Accounting\Services\VietnamLedger::MANUAL as $k=>$label)<option value="{{ $k }}" @selected($k==='receipt')>{{ $label }}</option>@endforeach
                     </select></label>
                     <label>Tổng tiền (VND)<input type="text" inputmode="numeric" name="amount" pattern="[1-9][0-9]{0,17}" required placeholder="0"></label>
                     <label class="wide">Đối tượng<input name="partner" maxlength="180" placeholder="Tên khách hàng hoặc nhà cung cấp"></label>

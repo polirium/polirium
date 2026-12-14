@@ -64,19 +64,22 @@
             </div>
 
     @else
-        <nav class="navs" aria-label="Phân hệ kế toán">
-            @foreach($tabs as $key=>$label)
-                <a href="{{ $url($key) }}" @if($tab===$key) class="active" aria-current="page" @endif>{{ $label }}</a>
-            @endforeach
-        </nav>
+        <div class="vn-workspace">
+        @include('modules/accounting::ledger.navigation')
+        <div class="vn-content">
+        <div class="line"><h2>{{ $tabs[$tab] }}</h2><small>{{ $period->closed_at?'Đã khóa':'Đang mở' }} · {{ $ym }} · VND</small></div>
         @if($period->closed_at)
             <div class="notice">Đã khóa tháng {{ $month }}/{{ $year }} · {{ $period->closed_at }}</div>
         @endif
         @if($tab==='home')
             @include('modules/accounting::ledger.overview')
         @endif
-        @if(in_array($tab,['home','journal']))
+        @if(in_array($tab,['home','journal','review']))
             @include('modules/accounting::ledger.journal')
+        @elseif(isset($types[$tab]) || $tab==='inventory')
+            @include('modules/accounting::ledger.sources')
+        @elseif(in_array($tab,['finance','position','closing','household','taxbook']))
+            @include('modules/accounting::ledger.statements')
         @elseif($tab==='balance')
             @include('modules/accounting::ledger.balances')
         @elseif($tab==='match')
@@ -90,6 +93,7 @@
                 <button class="vbtn" onclick="window.print()">{!! tabler_icon('printer') !!} In trang này</button>
             @endcan
         </footer>
+        </div></div>
         @can('accountings.ledger.create')
             @unless($period->closed_at)
                 @include('modules/accounting::ledger.editor')

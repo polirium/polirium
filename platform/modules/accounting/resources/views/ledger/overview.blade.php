@@ -26,13 +26,13 @@
     </div>
     <div class="sheet pad">
         <div class="line mb-2"><h2>Công việc trong kỳ</h2><span class="pill positive">{{ $period->closed_at?'Đã khóa':'Đang mở' }}</span></div>
-        @foreach([['checks','Chờ duyệt',$pending,$url('journal',['status'=>'pending'])],['arrows-exchange','Lệch bán hàng',$counts['sale'],$url('match')],['package','Lệch nhập hàng',$counts['purchase'],$url('match',['source'=>'purchase'])],['book','Đã ghi sổ',$postedCount,$url('journal',['status'=>'posted'])]] as [$icon,$label,$count,$link])
+        @foreach([['checks','Chờ duyệt',$pending,$url('review')],['arrows-exchange','Lệch bán hàng',$counts['sale'],$url('match')],['package','Lệch nhập hàng',$counts['purchase'],$url('match',['source'=>'purchase'])],['book','Đã ghi sổ',$postedCount,$url('journal',['status'=>'posted'])]] as [$icon,$label,$count,$link])
             <a class="task" href="{{ $link }}">{!! tabler_icon($icon) !!} {{ $label }} <strong>{{ $count??'—' }}</strong> {!! tabler_icon('chevron-right') !!}</a>
         @endforeach
     </div>
 </div>
 <div class="sheet pad line">
-    @foreach($kinds as $key=>$name)
+    @foreach(array_diff_key($kinds,['closing'=>true]) as $key=>$name)
         <a href="{{ $url('journal',['kind'=>$key,'status'=>'posted']) }}"><small>{{ $name }}</small><div class="h3 m-0">{{ $money($totals[$key]??0) }}</div></a>
     @endforeach
 </div>

@@ -11,6 +11,10 @@ use Polirium\Modules\Accounting\Services\JournalReport;
 use Polirium\Modules\Accounting\Services\OpeningBalances;
 use Polirium\Modules\Accounting\Services\VietnamLedger;
 
+use Polirium\Modules\Accounting\Services\BookStatements;
+use Polirium\Modules\Accounting\Services\InventoryReview;
+use Polirium\Modules\Accounting\Services\JournalAutomation;
+
 final class VietnamLedgerController
 {
     public function __construct(private VietnamLedger $ledger)
@@ -25,6 +29,18 @@ final class VietnamLedgerController
         abort_unless($user->super_admin || $user->branches()->wherePivot('branch_id', $branch)->exists(), 403);
 
         return $branch;
+    }
+
+    public function section(Request $request, string $section)
+    {
+        $request->validate(['ym' => 'sometimes|date_format:Y-m|after_or_equal:2026-01|before:2100-01']);
+        $ym = $request->input('ym', now()->format('Y-m'));
+        $book = $this->ledger->book($this->branch(), (int) substr($ym, 0, 4));
+        if ($book?->regime === 'TT152' && in_array($section, ['accounts', 'finance'], true)) {
+            $section = 'household';
+        }
+
+        return redirect()->route('accountings.ledger', ['ym' => $ym, 'tab' => $section]);
     }
 
     public function index(Request $request)
@@ -52,6 +68,18 @@ final class VietnamLedgerController
         if ($book->regime === 'TT152') {
             unset($tabs['balance'],$tabs['accounts'], $tabs['debts'], $tabs['tax']);
         }
+        $tabs += ['inventory' => 'Nhập xuất tồn', 'review' => 'Chờ duyệt'];
+        if ($book->regime === 'TT152') {
+            $tabs['household'] = 'Sổ hộ kinh doanh';
+        } else {
+            $tabs += ['finance' => 'Kết quả kinh doanh', 'position' => 'Tình hình tài chính', 'closing' => 'Kết chuyển', 'taxbook' => 'Chi tiết thuế'];
+        }
+        $types = JournalAutomation::sources($book);
+        if (! Gate::allows('accountings.dashboard.cogs')) {
+            unset($types['cogs'], $types['restore']);
+        }
+        $tabs += array_intersect_key($kinds, $types);
+        $data['types'] = $types;
         $tab = array_key_exists($request->tab ?? '', $tabs) ? $request->tab : 'home';
         $account = in_array($tab, ['accounts', 'cash']) ? $request->input('account') : null;
         if ($tab === 'cash' && $account && ! in_array(substr($account, 0, 3), ['111', '112'])) {
@@ -74,6 +102,9 @@ final class VietnamLedgerController
         }
         $counts['total'] = array_sum($counts);
         $waiting = (clone $rows)->whereNull('posted_at')->whereNull('discarded_at')->whereNotNull($source . '_id')->pluck('id', $source . '_id');
+        if ($tab === 'review') {
+            $rows->whereNull('posted_at')->whereNull('discarded_at');
+        }
         if ($tab === 'journal') {
             if ($request->filled('q')) {
                 $term = '%' . $request->input('q') . '%';
@@ -94,6 +125,34 @@ final class VietnamLedgerController
         $lines = DB::table('vn_entry_lines')->whereIn('entry_id', $entries->pluck('id'))->orderBy('id')->get()->groupBy('entry_id');
         $periods = DB::table('vn_periods')->where('book_id', $book->id)->orderBy('month')->get();
         $report = (new JournalReport($this->ledger))->forMonth($book, $period, $tab, $account);
+
+        $statements = new BookStatements($this->ledger);
+        if (in_array($tab, ['finance', 'household', 'taxbook'], true)) {
+            $data += $statements->activity($book, $period);
+        } elseif ($tab === 'position') {
+            $data['position'] = BookStatements::position($report['positions']);
+        } elseif ($tab === 'closing') {
+            $data['plan'] = $statements->closing($book, $period);
+            $data['activeClosing'] = $this->ledger->entries($period->id)->whereNotNull('source_key')->where('kind', 'closing')->first();
+        } elseif (isset($types[$tab]) || $tab === 'inventory') {
+            $items = $tab === 'inventory' ? (new InventoryReview())->rows($branch, $ym)
+                : (new JournalAutomation($this->ledger))->preview($book, $period, $tab);
+            $list = collect($items);
+            $data['issues'] = $list->filter(fn ($r) => $r['issue'] ?? (bool) $r['error'])->count();
+            $request->validate(['filter' => 'nullable|in:issues,new', 'page' => 'nullable|integer|min:1|max:1000000']);
+            if ($request->filter === 'issues') {
+                $list = $list->filter(fn ($r) => $r['issue'] ?? (bool) $r['error']);
+            } elseif ($tab !== 'inventory' && $request->filter === 'new') {
+                $list = $list->whereNull('entry');
+            }
+            if ($request->filled('q')) {
+                $list = $list->filter(fn ($r) => str_contains(mb_strtolower($r['code'].' '.($r['name'] ?? $r['partner'] ?? '')), mb_strtolower($request->input('q'))));
+            }
+            $page = max(1, (int) $request->input('page'));
+            $data['items'] = (new \Illuminate\Pagination\LengthAwarePaginator(
+                $list->forPage($page, 30), $list->count(), 30, $page, ['path' => $request->url()]
+            ))->withQueryString();
+        }
 
         $batches=DB::table('vn_openings')->where('book_id', $book->id)->orderByDesc('id')->get();
         $openingPending=$batches->firstWhere('status', 'pending');
@@ -171,7 +230,7 @@ final class VietnamLedgerController
 
     public function store(Request $request)
     {
-        $actions = ['open' => 'manage', 'draft' => 'create', 'reverse' => 'create',
+        $actions = ['batch' => 'create', 'closing' => 'create', 'open' => 'manage', 'draft' => 'create', 'reverse' => 'create',
             'post' => 'post', 'discard' => 'post', 'close' => 'close'];
         $input = $request->validate([
             'action' => ['required', 'string', Rule::in(array_keys($actions))],
@@ -191,7 +250,7 @@ final class VietnamLedgerController
                 'reference' => 'required|string|max:64', 'date' => 'required|date_format:Y-m-d',
                 'description' => 'required|string|max:255',
             ] + ($action === 'reverse' ? ['entry' => 'required|integer|min:1'] : [
-                'kind' => ['required', Rule::in(array_keys(VietnamLedger::KINDS))],
+                'kind' => ['required', Rule::in(array_keys(VietnamLedger::MANUAL))],
                 'amount' => ['required', 'string', 'regex:/^[1-9][0-9]{0,17}$/D'],
                 'partner' => 'nullable|string|max:180',
                 'purchase_id' => 'nullable|integer|min:1',
@@ -204,6 +263,13 @@ final class VietnamLedgerController
                 'debit' => ['nullable', 'regex:/^[0-9]{3,16}$/D'],
                 'credit' => ['nullable', 'regex:/^[0-9]{3,16}$/D'],
             ]),
+            'batch' => [
+                'type' => ['required', Rule::in(array_keys(JournalAutomation::TYPES))],
+                'selected' => 'required|array|min:1|max:30', 'selected.*' => 'required|string|size:64',
+                'vat' => 'nullable|array|max:30', 'vat.*' => ['nullable', 'regex:/^[0-9]{1,18}$/D'],
+                'confirm' => 'accepted',
+            ],
+            'closing' => ['hash' => 'required|string|size:64', 'confirm' => 'accepted'],
             'close' => ['confirm' => 'accepted'],
             default => ['entry' => 'required|integer|min:1'],
         };
@@ -215,7 +281,17 @@ final class VietnamLedgerController
             } else {
                 $book = $this->ledger->book($branch, $year);
                 abort_unless($book, 404);
-                $this->ledger->change($book, $month, $actor, $action, $data);
+                if ($action === 'batch') {
+                    if (in_array($data['type'], ['cogs', 'restore'], true)) {
+                        Gate::authorize('accountings.dashboard.cogs');
+                    }
+                    (new JournalAutomation($this->ledger))->batch($book, $month, $actor, $data['type'], $data['selected'], $data['vat'] ?? []);
+                } else {
+                    if ($action === 'closing') {
+                        Gate::authorize('accountings.ledger.close');
+                    }
+                    $this->ledger->change($book, $month, $actor, $action, $data);
+                }
             }
         } catch (UniqueConstraintViolationException) {
             return back()->withInput()->withErrors(['ledger' => 'Trùng sổ, số chứng từ, hóa đơn hoặc chứng từ đảo.']);
@@ -224,3 +300,4 @@ final class VietnamLedgerController
         return redirect()->route('accountings.ledger', ['ym' => $input['ym'], 'tab' => $request->input('return_tab') === 'match' ? 'match' : 'journal', 'source' => $request->input('kind') === 'purchase' ? 'purchase' : 'sale'])->with('ledger_ok', 'Đã cập nhật sổ.');
     }
 }
+
