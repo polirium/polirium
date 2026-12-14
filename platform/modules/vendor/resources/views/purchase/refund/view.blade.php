@@ -30,18 +30,26 @@
                 </div>
 
                 <div class="w-100">
-                    <x-form::autocomplete wire:model.live="search">
+                    <input class="form-control" type="search" autocomplete="off"
+                           aria-label="{{ __('Tìm sản phẩm') }}" placeholder="{{ __('Nhập tên hoặc mã sản phẩm') }}"
+                           wire:model.live="search" wire:loading.attr="disabled" wire:target="selectProduct">
+                    <div wire:loading wire:target="selectProduct" role="status">{{ __('Đang thêm sản phẩm…') }}</div>
+                    <div class="list-group overflow-auto" style="max-height: 240px" wire:loading.remove wire:target="search">
                         @foreach ($lists['products'] as $item)
-                            <x-form::autocomplete.item wire:key="refund-option-{{ $item['id'] }}" wire:click="selectProduct({{ $item['id'] }})" x-on:click="show = false" class="w-100">
+                            <button type="button" class="list-group-item list-group-item-action text-start"
+                                    wire:key="refund-option-{{ $item['id'] }}" wire:click="selectProduct({{ $item['id'] }})"
+                                    wire:loading.attr="disabled" wire:target="selectProduct">
+                                <span class="badge bg-primary text-white float-end">{{ isset($products[$item['id']]) ? __('Đã có trong phiếu') : __('Thêm') }}</span>
                                 <b>{{ $item['name'] }} - {{ $item['unit'] }}</b> <br>
-                                <span>{{ $item['code'] }}@can('vendors.refunds.view-price')
-                                    - Giá: {{ core_number_format($item['cost']) }}
-                                @endcan
-                            </span> <br>
-                            <span>{{ trans('modules/vendor::purchase.stock_label') }} {{ isset($item['amount']) ? $item['amount'] : 0 }}</span>
-                        </x-form::autocomplete.item>
-                    @endforeach
-                </x-form::autocomplete>
+                                <span>{{ $item['code'] }}
+                                    @can('vendors.refunds.view-price')
+                                        - Giá: {{ core_number_format($item['cost']) }}
+                                    @endcan
+                                </span> <br>
+                                <span>{{ trans('modules/vendor::purchase.stock_label') }} {{ $item['amount'] ?? 0 }}</span>
+                            </button>
+                        @endforeach
+                    </div>
             </div>
 
             <br>
