@@ -43,6 +43,57 @@ final class VietnamLedgerController
         return redirect()->route('accountings.ledger', ['ym' => $ym, 'tab' => $section]);
     }
 
+    private const PROVIDERS = ['viettel' => 'Viettel S-Invoice', 'misa' => 'MISA meInvoice'];
+
+    public function provider()
+    {
+        $branch = $this->branch();
+        $settings = DB::table('vn_invoice_settings')->where('branch_id', $branch)->first();
+        $hasSecret = ! empty($settings?->credential);
+        if ($settings) {
+            unset($settings->credential);
+        }
+        page_title()->setTitle('Nhà cung cấp hóa đơn điện tử');
+
+        return view('modules/accounting::ledger.provider', compact('branch', 'settings', 'hasSecret') + ['providers' => self::PROVIDERS]);
+    }
+
+    public function saveProvider(Request $request)
+    {
+        $branch = $this->branch();
+        $secret = $request->post('credential');
+        $request->request->remove('credential');
+        $request->query->remove('credential');
+        $request->json()->remove('credential');
+        $input = $request->validate([
+            'branch' => 'required|integer', 'provider' => ['required', 'string', Rule::in(array_keys(self::PROVIDERS))],
+            'environment' => 'required|in:sandbox,live',
+            'tax_id' => ['required', 'string', 'max:30', 'regex:/^[A-Za-z0-9-]+$/D'],
+            'template' => 'required|string|max:60', 'series' => 'required|string|max:30',
+            'account' => 'required|string|max:150', 'clear' => 'sometimes|accepted',
+        ]);
+        abort_unless($branch === (int) $input['branch'], 409);
+        if ($secret !== null && (! is_string($secret) || strlen($secret) > 4096 || isset($input['clear']))) {
+            return back()->withErrors(['credential' => 'Kiểm tra khóa truy cập. Không nhập khóa mới khi chọn xóa khóa.'])->withInput($input);
+        }
+        DB::transaction(function () use ($input, $secret, $branch, $request) {
+            $query = DB::table('vn_invoice_settings')->where('branch_id', $branch);
+            $old = $query->lockForUpdate()->first();
+            $same = $old && $old->provider === $input['provider'] && $old->environment === $input['environment']
+                && $old->tax_id === $input['tax_id'] && $old->account === $input['account'];
+            $credential = $same && ! isset($input['clear']) ? $old->credential : null;
+            if (is_string($secret) && $secret !== '') {
+                $credential = \Illuminate\Support\Facades\Crypt::encryptString($secret);
+            }
+            unset($input['clear'], $input['branch']);
+            DB::table('vn_invoice_settings')->updateOrInsert(['branch_id' => $branch], $input + [
+                'credential' => $credential, 'updated_by' => $request->user()->getAuthIdentifier(), 'updated_at' => now(),
+            ]);
+        });
+
+        return redirect()->route('accountings.provider')->with('provider_ok', 'Đã lưu cấu hình. Chưa xác thực hoặc phát hành hóa đơn.');
+    }
+
     public function index(Request $request)
     {
         $request->validate(['ym' => ['sometimes', 'date_format:Y-m', 'after_or_equal:2026-01', 'before:2100-01']]);
@@ -88,6 +139,9 @@ final class VietnamLedgerController
         $data['types'] = $types;
         $tab = array_key_exists($request->tab ?? '', $tabs) ? $request->tab : 'home';
         if ($tab === 'einvoice') {
+            $config = DB::table('vn_invoice_settings')->where('branch_id', $branch)->first(['provider', 'environment']);
+            $data['providerName'] = self::PROVIDERS[$config?->provider] ?? null;
+            $data['providerEnvironment'] = $config?->environment;
             $data['invoiceRows'] = DB::table('product_payments as p')
                 ->leftJoin('customers as c', function ($join) {
                     $join->on('c.id', '=', 'p.customer_id')->on('c.branch_id', '=', 'p.branch_id');

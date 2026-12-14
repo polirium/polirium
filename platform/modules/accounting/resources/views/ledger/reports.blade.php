@@ -7,7 +7,7 @@
         <div class="line"><h2>Kỳ kế toán {{ $year }}</h2><span class="pill">{{ $book->regime }}</span></div>
         <div class="tools my-3">
             @foreach($periods as $p)
-                <a class="vbtn {{ $p->month==$month?'primary':'' }}" href="{{ $url('periods',['ym'=>sprintf('%04d-%02d',$year,$p->month)]) }}">
+                <a class="vbtn {{ $p->month==$month?'primary':'' }}" @if($p->month==$month) aria-current="date" @endif href="{{ $url('periods',['ym'=>sprintf('%04d-%02d',$year,$p->month)]) }}">
                     {!! tabler_icon($p->closed_at?'lock':'calendar') !!} Tháng {{ $p->month }}
                 </a>
             @endforeach

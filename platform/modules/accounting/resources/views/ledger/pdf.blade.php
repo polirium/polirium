@@ -24,7 +24,7 @@ small {font-size:8pt}
     $money = fn($v) => preg_replace('/\B(?=(\d{3})+(?!\d))/', '.', (string)$v);
     $cashForm = in_array($title,['Phiếu thu','Phiếu chi']);
 @endphp
-<div class="footer">{{ $book->regime }} · {{ $ym }} · Bản nội bộ{{ !empty($profile['demo'])?' · Dữ liệu mẫu':'' }} · Không thay thế hồ sơ khai thuế</div>
+<div class="footer">{{ $book->regime }} · {{ $ym }} · Bản nội bộ · Không thay thế hồ sơ khai thuế</div>
 <div class="meta">
     <b>{{ $book->entity }}</b><br>
     Địa chỉ: {{ $profile['address']??'...................................................................................' }}<br>

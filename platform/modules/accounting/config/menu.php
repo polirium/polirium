@@ -16,6 +16,15 @@ foreach (require __DIR__ . '/ledger_sections.php' as $section => [$label, $icon]
 return [
     ...$shortcuts,
     [
+        'id' => 'module_accounting_invoice_provider',
+        'name' => 'Nhà cung cấp hóa đơn điện tử',
+        'route' => 'accountings.provider',
+        'parent' => 'core.setting',
+        'icon' => 'receipt',
+        'sort' => 45,
+        'permission' => 'settings.edit',
+    ],
+    [
         'id' => 'module_accounting_ledger',
         'name' => 'Sổ kế toán Việt Nam',
         'route' => null,

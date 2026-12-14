@@ -7,6 +7,10 @@ Route::prefix(admin_prefix())
     ->namespace('Polirium\Modules\Accounting\Http\Controllers')
     ->group(function () {
         Route::prefix('accountings')->name('accountings.')->group(function () {
+            Route::get('invoice-provider', 'VietnamLedgerController@provider')
+                ->name('provider')->middleware('can:settings.edit');
+            Route::post('invoice-provider', 'VietnamLedgerController@saveProvider')
+                ->name('provider.save')->middleware('can:settings.edit');
             Route::get('ledger', 'VietnamLedgerController@index')->name('ledger')->middleware('can:accountings.ledger.view');
             foreach (require __DIR__ . '/../config/ledger_sections.php' as $section => $item) {
                 Route::get('ledger/' . $section, 'VietnamLedgerController@section')
