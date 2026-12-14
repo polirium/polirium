@@ -7,7 +7,7 @@
     <div class="sheet pad">
         <div class="line"><h2>Dòng tiền tháng {{ $month }}</h2><a href="{{ $url('cash') }}">Xem sổ tiền ↗</a></div>
         <div class="line mt-3">
-            <div><small>Biến động thuần</small><div class="figure">{{ $money($net) }} ₫</div></div>
+            <div><small>Biến động thuần</small><div class="vn-figure">{{ $money($net) }} ₫</div></div>
             <div><span class="positive">↙ Tiền vào</span><div class="h3 m-0">{{ $money($cash['in']) }}</div></div>
             <div><span class="negative">↗ Tiền ra</span><div class="h3 m-0">{{ $money($cash['out']) }}</div></div>
         </div>

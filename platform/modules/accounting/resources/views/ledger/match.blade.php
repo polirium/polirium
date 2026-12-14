@@ -6,7 +6,7 @@
     </div>
     <p class="muted px-3 pb-3">Theo ngày tạo, chỉ tính phiếu hoàn thành có giá trị dương. Bản chờ duyệt chưa được tính vào sổ.</p>
     @if($differences)
-        <div class="scroll"><table class="grid">
+        <div class="scroll"><table class="vn-table">
             <thead><tr><th>Ngày</th><th>Mã nguồn</th><th class="num">Giá trị nguồn</th><th class="num">Đã ghi</th><th>Trạng thái</th><th></th></tr></thead>
             <tbody>@forelse($differences as $item)
                 <tr><td>{{ substr($item->sold,0,10) }}</td><td>{{ $item->code }}</td>

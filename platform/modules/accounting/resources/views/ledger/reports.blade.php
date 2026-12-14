@@ -55,7 +55,7 @@
                 @endif
             </div>
             <div class="line pad"><span>Đầu kỳ <b>{{ $money($opening) }}</b></span><span>Cuối kỳ <b>{{ $money($running) }}</b></span></div>
-            <div class="scroll"><table class="grid">
+            <div class="scroll"><table class="vn-table">
                 <thead><tr><th>Ngày</th><th>Chứng từ</th><th>Diễn giải</th><th class="num">{{ $tab==='cash'?'Vào':'Nợ' }}</th><th class="num">{{ $tab==='cash'?'Ra':'Có' }}</th><th class="num">Số dư</th></tr></thead>
                 <tbody>@forelse($movements as [$r,$in,$balance])
                     <tr><td>{{ $r->date }}</td><td><a href="{{ $url('journal',['q'=>$r->reference]) }}">{{ $r->reference }}</a></td>
@@ -76,7 +76,7 @@
         @foreach($groups as $title=>$items)
             <div class="sheet">
                 <div class="bar"><h2>{{ $title }}</h2><small>{{ count($items) }} dòng</small></div>
-                <div class="scroll"><table class="grid">
+                <div class="scroll"><table class="vn-table">
                     <thead><tr><th>{{ $tab==='debts'?'Đối tượng':'Tài khoản' }}</th><th class="num">Đầu kỳ</th><th class="num">Phát sinh Nợ</th><th class="num">Phát sinh Có</th><th class="num">Cuối kỳ</th></tr></thead>
                     <tbody>@forelse($items as $code=>$v)
                         <tr><td>

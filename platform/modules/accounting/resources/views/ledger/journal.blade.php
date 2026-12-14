@@ -16,7 +16,7 @@
             </form>
         @endif
     </div>
-    <div class="scroll"><table class="grid">
+    <div class="scroll"><table class="vn-table">
         <thead><tr><th>Ngày</th><th>Chứng từ</th><th>Diễn giải</th><th>Nghiệp vụ</th><th class="num">Số tiền (₫)</th><th>Trạng thái</th></tr></thead>
         <tbody>
         @forelse($entries as $e)
@@ -44,11 +44,11 @@
         <div class="bar"><h2>{{ $e->reference }}</h2><form method="dialog"><button class="vbtn">Đóng</button></form></div>
         <div class="pad">
             <div class="line"><b>{{ $kinds[$e->kind] }} · {{ $e->date }}</b><span class="muted">ID {{ $e->id }}</span></div>
-            <div class="figure my-2">{{ $money($e->amount) }} ₫</div>
+            <div class="vn-figure my-2">{{ $money($e->amount) }} ₫</div>
             <p>{{ $e->description }}</p>
             <p class="muted">{{ $e->partner }} {{ $e->sale_code ?? $e->purchase_code }} @if($e->reversal_of) · Đảo chứng từ #{{ $e->reversal_of }} @endif</p>
             @if($book->regime!=='TT152')
-                <table class="grid my-3"><thead><tr><th>Nợ</th><th>Có</th><th class="num">VND</th></tr></thead>
+                <table class="vn-table my-3"><thead><tr><th>Nợ</th><th>Có</th><th class="num">VND</th></tr></thead>
                     <tbody>@foreach($lines[$e->id]??[$e] as $item)
                         <tr><td>{{ $item->debit }}</td><td>{{ $item->credit }}</td><td class="num">{{ $money($item->amount) }}</td></tr>
                     @endforeach</tbody>
