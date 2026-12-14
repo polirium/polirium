@@ -235,8 +235,6 @@
         </x-ui::card>
     </div>
 </div>
-@livewire('modules/vendor::index.modal.modal-create-vendor')
-@livewire('modules/vendor::purchase.modal.modal-import-refund')
 
 {{-- Confirm Delete Product Modal --}}
 <div class="modal modal-blur fade" :class="{ 'show': showDeleteModal }" :style="showDeleteModal ? 'display: block;' : 'display: none;'" tabindex="-1" role="dialog">
