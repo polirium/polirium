@@ -95,6 +95,11 @@
     function open(options, old = {}) {
         form.reset();
         f.amount.setCustomValidity('');
+        message.classList.remove('negative');
+        if (options.kind) {
+            f.kind.value = options.kind;
+            f.description.value = options.label;
+        }
         const reverse = options.open === 'reverse';
         f.namedItem('action').value = reverse ? 'reverse' : 'draft';
         f.entry.value = old.entry || (reverse ? options.id : '');
@@ -113,9 +118,13 @@
         }
         if (rows) {
             rows.replaceChildren();
-            if (old.lines) Object.values(old.lines).forEach(add); else add();
+            if (old.lines) Object.values(old.lines).forEach(add); else add({debit:options.dr,credit:options.cr});
         }
         update();
+        if (options.kind) {
+            dialog.querySelector('#vn-heading').textContent = options.label;
+            message.textContent = 'Nhập số phiếu, ngày, số tiền và đối tượng. Kiểm tra lại mẫu trước khi lưu chờ người khác duyệt.';
+        }
         dialog.showModal();
     }
     document.querySelectorAll('.vnl [data-open]').forEach(button => button.onclick = () => {

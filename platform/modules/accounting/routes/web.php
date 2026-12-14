@@ -13,6 +13,10 @@ Route::prefix(admin_prefix())
                     ->defaults('section', $section)->name('ledger.' . $section)->middleware('can:accountings.ledger.view');
             }
             Route::post('ledger/opening', 'VietnamLedgerController@opening')->name('ledger.opening')->middleware('can:accountings.ledger.view');
+            Route::post('ledger/company', 'VietnamLedgerController@company')->name('ledger.company.save')
+                ->middleware(['can:accountings.ledger.view', 'can:accountings.ledger.manage']);
+            Route::get('ledger/pdf', 'VietnamLedgerController@pdf')->name('ledger.pdf')
+                ->middleware(['can:accountings.ledger.view', 'can:accountings.ledger.export']);
             Route::get('ledger/export', 'VietnamLedgerController@export')->name('ledger.export')
                 ->middleware(['can:accountings.ledger.view', 'can:accountings.ledger.export']);
             Route::post('ledger', 'VietnamLedgerController@store')->name('ledger.store')->middleware('can:accountings.ledger.view');

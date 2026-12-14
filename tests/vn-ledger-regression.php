@@ -57,10 +57,17 @@ $sources = require dirname(__DIR__) . '/platform/modules/accounting/database/mig
 foreach (['BookStatements', 'InventoryReview', 'JournalAutomation'] as $class) {
     require_once dirname(__DIR__) . '/platform/modules/accounting/src/Services/' . $class . '.php';
 }
+$profiles = require dirname(__DIR__) . '/platform/modules/accounting/database/migrations/2026_12_14_203000_add_vn_book_profile.php';
+require_once dirname(__DIR__) . '/platform/modules/accounting/src/Services/LedgerPdf.php';
+$words = Polirium\Modules\Accounting\Services\LedgerPdf::class;
+verify($words::words('250000') === 'Hai trăm năm mươi nghìn đồng');
+verify($words::words('1000021') === 'Một triệu không trăm hai mươi mốt đồng');
 $migration->up();
 $extension->up();
 $openingSchema->up();
 $sources->up();
+$profiles->up();
+$profiles->down();
 $sources->down();
 $openingSchema->down();
 $extension->down();
@@ -71,6 +78,7 @@ $migration->up();
 $extension->up();
 $openingSchema->up();
 $sources->up();
+$profiles->up();
 $ledger = new VietnamLedger();
 $ledger->open(101, 2031, 'Demo A', 'TT99', 77);
 $ledger->open(102, 2031, 'Demo B', 'TT152', 77);
@@ -219,6 +227,7 @@ $ledger->change($z,1,78,'close',[]);
 DB::table('product_payments')->where('branch_id',105)->delete();
 DB::table('vn_entry_lines')->delete();
 DB::table('vn_entries')->delete();
+$profiles->down();
 $sources->down();
 $openingSchema->down();
 $extension->down();

@@ -7,6 +7,7 @@
     $url = fn ($section, $params = []) => route('accountings.ledger', $params + ['ym'=>$ym,'tab'=>$section]);
     $store = route('accountings.ledger.store');
     $tab = $tab ?? 'home';
+    $pdfUrl = fn($report,$params=[]) => route('accountings.ledger.pdf',$params+['ym'=>$ym,'branch'=>$branch,'report'=>$report]);
 @endphp
 <section class="vnl">
     <header class="line mb-3">
@@ -26,12 +27,18 @@
                 <noscript><button>Xem</button></noscript>
             </form>
             @if ($book)
+                @if($tab!=='guide')<a class="btn" href="{{ $url('guide') }}">{!! tabler_icon('help') !!} Hướng dẫn</a>@endif
                 @can('accountings.ledger.export')
+                    @if(in_array($tab,['home','journal','accounts','cash','balance','position','finance','household','taxbook','tax']))
+                        <a class="btn" target="_blank" rel="noopener" href="{{ $pdfUrl($tab==='tax'?'taxbook':$tab,['account'=>$account]) }}">{!! tabler_icon('printer') !!} {{ $tab==='accounts'&&!$account?'In cân đối':($tab==='journal'?'In cả kỳ':'In PDF') }}</a>
+                    @endif
+                    @unless(in_array($tab,['home','guide','company','einvoice']))
                     @if(in_array($tab,['inventory','finance','position','household','taxbook']))
                         <a class="btn" href="{{ route('accountings.ledger.export',['ym'=>$ym,'report'=>$tab]) }}">{!! tabler_icon('download') !!} Xuất toàn kỳ CSV</a>
                     @else
                     <a class="btn" href="{{ route('accountings.ledger.export',['ym'=>$ym]) }}">{!! tabler_icon('download') !!} Nhật ký CSV</a>
                     @endif
+                    @endunless
                 @endcan
                 @can('accountings.ledger.create')
                     @unless($period->closed_at)
@@ -79,6 +86,8 @@
         @endif
         @if(in_array($tab,['home','journal','review']))
             @include('modules/accounting::ledger.journal')
+        @elseif(in_array($tab,['guide','company','einvoice']))
+            @include('modules/accounting::ledger.assistant')
         @elseif(isset($types[$tab]) || $tab==='inventory')
             @include('modules/accounting::ledger.sources')
         @elseif(in_array($tab,['finance','position','closing','household','taxbook']))
@@ -92,9 +101,7 @@
         @endif
         <footer class="line muted">
             <span>Sổ nội bộ · Chi nhánh #{{ $branch }} · Tháng {{ $month }}/{{ $year }} · Chưa dùng thay báo cáo pháp định</span>
-            @can('accountings.ledger.export')
-                <button class="btn" onclick="window.print()">{!! tabler_icon('printer') !!} In trang này</button>
-            @endcan
+            <a href="{{ $url('company') }}">Hồ sơ đơn vị</a>
         </footer>
         @can('accountings.ledger.create')
             @unless($period->closed_at)

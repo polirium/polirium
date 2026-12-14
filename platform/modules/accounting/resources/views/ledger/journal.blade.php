@@ -59,6 +59,9 @@
             <h2 class="mt-4">Lịch sử xử lý</h2>
             <div class="task">Lập bởi #{{ $e->created_by }} · {{ $e->created_at }}</div>
             @if($e->posted_at)
+                @can('accountings.ledger.export')
+                    <a class="btn mt-2" target="_blank" rel="noopener" href="{{ $pdfUrl('voucher',['entry'=>$e->id]) }}">In phiếu PDF</a>
+                @endcan
                 <div class="task positive">Ghi sổ bởi #{{ $e->posted_by }} · {{ $e->posted_at }}</div>
                 @if(!$e->reversal_of && !$period->closed_at)
                     @can('accountings.ledger.create')

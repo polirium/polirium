@@ -1,3 +1,7 @@
+<div class="sheet pad">
+    <div class="line"><h2>Lập phiếu nhanh</h2><a href="{{ $url('guide') }}">Xem ví dụ từng bước</a></div>
+    @include('modules/accounting::ledger.quick')
+</div>
 @php
     $days = (int) date('t', strtotime($ym.'-01'));
     $max = max(1, ...array_values(array_merge(array_column($series,'in'),array_column($series,'out'),[0])));

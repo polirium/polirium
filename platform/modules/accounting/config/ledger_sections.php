@@ -2,6 +2,7 @@
 
 return [
     'home' => ['Tổng quan kế toán', 'layout-dashboard'],
+    'guide' => ['Hướng dẫn lập phiếu', 'help'],
     'review' => ['Duyệt chứng từ', 'checks'],
     'sale' => ['Kế toán bán hàng', 'shopping-cart'],
     'purchase' => ['Kế toán mua hàng', 'truck'],

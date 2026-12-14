@@ -1,5 +1,6 @@
 @php
     $groups = [
+        'Bắt đầu' => ['guide'=>'help','company'=>'building','einvoice'=>'receipt'],
         'Điều hành' => ['home'=>'layout-dashboard','review'=>'checks','journal'=>'book'],
         'Bán hàng' => ['sale'=>'shopping-cart','sale_return'=>'receipt-refund'],
         'Mua hàng' => ['purchase'=>'truck','purchase_return'=>'truck-return'],

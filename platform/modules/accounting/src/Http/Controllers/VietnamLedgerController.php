@@ -74,6 +74,12 @@ final class VietnamLedgerController
         } else {
             $tabs += ['finance' => 'Kết quả kinh doanh', 'position' => 'Tình hình tài chính', 'closing' => 'Kết chuyển', 'taxbook' => 'Chi tiết thuế'];
         }
+        $tabs['guide'] = 'Hướng dẫn lập phiếu';
+        $tabs['company'] = 'Hồ sơ đơn vị';
+        if (Gate::allows('accountings.payments')) {
+            $tabs['einvoice'] = 'Hóa đơn điện tử';
+        }
+        $data['profile'] = json_decode($book->profile ?? '{}', true);
         $types = JournalAutomation::sources($book);
         if (! Gate::allows('accountings.dashboard.cogs')) {
             unset($types['cogs'], $types['restore']);
@@ -81,6 +87,17 @@ final class VietnamLedgerController
         $tabs += array_intersect_key($kinds, $types);
         $data['types'] = $types;
         $tab = array_key_exists($request->tab ?? '', $tabs) ? $request->tab : 'home';
+        if ($tab === 'einvoice') {
+            $data['invoiceRows'] = DB::table('product_payments as p')
+                ->leftJoin('customers as c', function ($join) {
+                    $join->on('c.id', '=', 'p.customer_id')->on('c.branch_id', '=', 'p.branch_id');
+                })
+                ->where('p.branch_id', $branch)->where('p.status', 'success')
+                ->where('p.created_at', '>=', $ym . '-01')->where('p.created_at', '<', date('Y-m-d', strtotime($ym . '-01 +1 month')))
+                ->select('p.id', 'p.code', 'p.value', 'p.created_at', 'c.name', 'c.company', 'c.vat', 'c.address')
+                ->selectSub(DB::table('product_payment_products')->selectRaw('count(*)')->whereColumn('product_payment_id', 'p.id'), 'items')
+                ->orderByDesc('p.id')->paginate(25)->withQueryString();
+        }
         $account = in_array($tab, ['accounts', 'cash']) ? $request->input('account') : null;
         if ($tab === 'cash' && $account && ! in_array(substr($account, 0, 3), ['111', '112'])) {
             $account = null;
@@ -188,6 +205,49 @@ final class VietnamLedgerController
             'reject' => 'Đã loại đề nghị. Số dư đã duyệt được giữ nguyên.',
             default => 'Đã gửi bảng số dư chờ duyệt.',
         });
+    }
+
+    public function pdf(Request $request, \Polirium\Modules\Accounting\Services\LedgerPdf $pdf)
+    {
+        $input = $request->validate([
+            'ym' => 'required|date_format:Y-m|after_or_equal:2026-01|before:2100-01',
+            'report' => 'required|string|max:24', 'entry' => 'nullable|integer|min:1',
+            'account' => ['nullable', 'string', 'regex:/^[1-9][0-9]{2,15}$/D'],
+            'branch' => 'required|integer',
+        ]);
+        $branch = $this->branch();
+        abort_unless($branch === (int) $input['branch'], 409);
+        $book = $this->ledger->book($branch, (int) substr($input['ym'], 0, 4));
+        abort_unless($book, 404);
+        $period = $this->ledger->period($book, (int) substr($input['ym'], 5))->firstOrFail();
+
+        return $pdf->render($book, $period, $input['report'], $input['entry'] ?? null, $input['account'] ?? null);
+    }
+
+    public function company(Request $request)
+    {
+        Gate::authorize('accountings.ledger.manage');
+        $input = $request->validate([
+            'ym' => 'required|date_format:Y-m|after_or_equal:2026-01|before:2100-01',
+            'branch' => 'required|integer', 'address' => 'required|string|max:255',
+            'tax_id' => 'required|string|max:30', 'phone' => 'nullable|string|max:30',
+            'email' => 'nullable|email|max:150', 'director' => 'nullable|string|max:100',
+            'accountant' => 'nullable|string|max:100', 'bank' => 'nullable|string|max:150',
+            'bank_account' => 'nullable|string|max:50', 'industry' => 'nullable|string|max:150',
+        ]);
+        $branch = $this->branch();
+        abort_unless($branch === (int) $input['branch'], 409);
+        $book = $this->ledger->book($branch, (int) substr($input['ym'], 0, 4));
+        abort_unless($book, 404);
+        DB::transaction(function () use ($book, $input) {
+            $current = DB::table('vn_books')->where('id', $book->id)->lockForUpdate()->firstOrFail();
+            abort_if(DB::table('vn_periods')->where('book_id', $book->id)->whereNotNull('closed_at')->exists(), 409, 'Sổ đã có kỳ khóa.');
+            $profile = json_decode($current->profile ?? '{}', true);
+            unset($input['ym'], $input['branch']);
+            DB::table('vn_books')->where('id', $book->id)->update(['profile' => json_encode($input + $profile, JSON_THROW_ON_ERROR)]);
+        });
+
+        return back()->with('ledger_ok', 'Đã lưu hồ sơ đơn vị.');
     }
 
     public function export(Request $request)
