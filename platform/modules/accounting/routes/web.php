@@ -7,6 +7,10 @@ Route::prefix(admin_prefix())
     ->namespace('Polirium\Modules\Accounting\Http\Controllers')
     ->group(function () {
         Route::prefix('accountings')->name('accountings.')->group(function () {
+            Route::get('ledger', 'VietnamLedgerController@index')->name('ledger')->middleware('can:accountings.ledger.view');
+            Route::get('ledger/export', 'VietnamLedgerController@export')->name('ledger.export')
+                ->middleware(['can:accountings.ledger.view', 'can:accountings.ledger.export']);
+            Route::post('ledger', 'VietnamLedgerController@store')->name('ledger.store')->middleware('can:accountings.ledger.view');
             Route::get('', 'AccountingController@index')->name('index')->middleware('can:accountings.index');
             Route::get('invoices', 'AccountingController@invoice')->name('invoice')->middleware('can:accountings.invoices');
 

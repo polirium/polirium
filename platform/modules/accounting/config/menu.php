@@ -2,6 +2,15 @@
 
 return [
     [
+        'id' => 'module_accounting_ledger',
+        'name' => 'Sổ kế toán Việt Nam',
+        'route' => 'accountings.ledger',
+        'parent' => 'module_accounting',
+        'icon' => 'book',
+        'sort' => 7,
+        'permission' => 'accountings.ledger.view',
+    ],
+    [
         'id' => 'module_accounting',
         'name' => 'modules/accounting::accounting.name',
         'route' => null,

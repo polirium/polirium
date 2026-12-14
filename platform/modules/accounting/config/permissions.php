@@ -10,6 +10,12 @@ return [
         'name' => 'Kế toán',
         'flag' => 'accountings',
     ],
+    ['name' => 'Xem sổ và đối chiếu bán hàng', 'flag' => 'accountings.ledger.view', 'parent_flag' => 'accountings'],
+    ['name' => 'Mở sổ năm', 'flag' => 'accountings.ledger.manage', 'parent_flag' => 'accountings'],
+    ['name' => 'Lập chứng từ kế toán', 'flag' => 'accountings.ledger.create', 'parent_flag' => 'accountings'],
+    ['name' => 'Duyệt ghi sổ và loại bản nháp', 'flag' => 'accountings.ledger.post', 'parent_flag' => 'accountings'],
+    ['name' => 'Khóa sổ tháng', 'flag' => 'accountings.ledger.close', 'parent_flag' => 'accountings'],
+    ['name' => 'Xuất nhật ký kế toán', 'flag' => 'accountings.ledger.export', 'parent_flag' => 'accountings'],
     [
         'name' => 'Xem sổ quỹ',
         'flag' => 'accountings.index',
