@@ -4,8 +4,10 @@ namespace Polirium\Modules\Accounting\Http\Controllers;
 
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Polirium\Modules\Accounting\Services\JournalReport;
 use Polirium\Modules\Accounting\Services\VietnamLedger;
 
 final class VietnamLedgerController
@@ -40,23 +42,59 @@ final class VietnamLedgerController
 
         $period = $this->ledger->period($book, (int) substr($ym, 5))->firstOrFail();
         $rows = $this->ledger->entries($period->id);
-        $entries = (clone $rows)->orderByDesc('date')->orderByDesc('id')->paginate(25)->withQueryString();
+        $request->validate([
+            'q' => 'nullable|string|max:100', 'account' => ['nullable', 'string', 'regex:/^[0-9]{3,16}$/D'],
+            'kind' => ['nullable', Rule::in(array_keys($kinds))], 'status' => 'nullable|in:pending,posted,discarded',
+            'tab' => 'nullable|string|max:24', 'source' => 'nullable|in:sale,purchase',
+        ]);
+        $tabs = ['home' => 'Tổng quan', 'journal' => 'Nhật ký', 'match' => 'Đối chiếu', 'cash' => 'Sổ tiền', 'accounts' => 'Sổ cái', 'debts' => 'Công nợ', 'tax' => 'Thuế', 'periods' => 'Kỳ kế toán'];
+        if ($book->regime === 'TT152') {
+            unset($tabs['accounts'], $tabs['debts'], $tabs['tax']);
+        }
+        $tab = array_key_exists($request->tab ?? '', $tabs) ? $request->tab : 'home';
+        $account = in_array($tab, ['accounts', 'cash']) ? $request->input('account') : null;
+        if ($tab === 'cash' && $account && ! in_array(substr($account, 0, 3), ['111', '112'])) {
+            $account = null;
+        }
+        $period->month = (int) $period->month;
         $pending = (clone $rows)->whereNull('posted_at')->whereNull('discarded_at')->count();
-        $differences = $this->ledger->differences($book, $period)?->paginate(10, ['*'], 'sales')->withQueryString();
-        $posted = $rows->whereNotNull('posted_at');
+        $posted = (clone $rows)->whereNotNull('posted_at');
+        $postedCount = (clone $posted)->count();
         $totals = (clone $posted)->selectRaw('kind, SUM(CASE WHEN reversal_of IS NULL THEN amount ELSE -amount END) AS total')
             ->groupBy('kind')->pluck('total', 'kind');
-        $balances = [];
-        if ($book->regime !== 'TT152') {
-            foreach (['debit', 'credit'] as $side) {
-                foreach ((clone $posted)->selectRaw("$side AS account, SUM(amount) AS total")->groupBy($side)->get() as $line) {
-                    $balances[$line->account][$side] = $line->total;
-                }
+        $counts = [];
+        $source = $request->input('source') ?: 'sale';
+        foreach (['sale', 'purchase'] as $type) {
+            $diff = $this->ledger->differences($book, $period, $type === 'purchase');
+            $counts[$type] = $diff?->count();
+            if ($type === $source) {
+                $differences = $diff?->paginate(15, ['*'], 'sales')->withQueryString();
             }
-            ksort($balances);
         }
+        $counts['total'] = array_sum($counts);
+        $waiting = (clone $rows)->whereNull('posted_at')->whereNull('discarded_at')->whereNotNull($source . '_id')->pluck('id', $source . '_id');
+        if ($tab === 'journal') {
+            if ($request->filled('q')) {
+                $term = '%' . $request->input('q') . '%';
+                $rows->where(fn ($q) => $q->where('reference', 'like', $term)->orWhere('description', 'like', $term)
+                    ->orWhere('partner', 'like', $term)->orWhere('sale_code', 'like', $term)->orWhere('purchase_code', 'like', $term));
+            }
+            if ($request->filled('kind')) {
+                $rows->where('kind', $request->kind);
+            }
+            match ($request->input('status')) {
+                'pending' => $rows->whereNull('posted_at')->whereNull('discarded_at'),
+                'posted' => $rows->whereNotNull('posted_at'),
+                'discarded' => $rows->whereNotNull('discarded_at'),
+                default => null,
+            };
+        }
+        $entries = $rows->orderByDesc('date')->orderByDesc('id')->paginate($tab === 'home' ? 6 : 20)->withQueryString();
+        $lines = DB::table('vn_entry_lines')->whereIn('entry_id', $entries->pluck('id'))->orderBy('id')->get()->groupBy('entry_id');
+        $periods = DB::table('vn_periods')->where('book_id', $book->id)->orderBy('month')->get();
+        $report = (new JournalReport($this->ledger))->forMonth($book, $period, $tab, $account);
 
-        return view('modules/accounting::ledger', $data + compact('entries', 'period', 'pending', 'differences', 'totals', 'balances'));
+        return view('modules/accounting::ledger', $data + $report + compact('entries', 'lines', 'period', 'periods', 'postedCount', 'pending', 'counts', 'source', 'waiting', 'differences', 'totals', 'tabs', 'tab', 'account'));
     }
 
     public function export(Request $request)
@@ -65,15 +103,15 @@ final class VietnamLedgerController
         $book = $this->ledger->book($this->branch(), (int) substr($ym, 0, 4));
         abort_unless($book, 404);
         $period = $this->ledger->period($book, (int) substr($ym, 5))->firstOrFail();
-        $rows = $this->ledger->entries($period->id)->whereNotNull('posted_at')->orderBy('date')->orderBy('id');
+        $rows = $this->ledger->lines($this->ledger->entries($period->id)->whereNotNull('posted_at'));
 
         return response()->streamDownload(function () use ($rows, $book) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, ['Đơn vị', 'Chi nhánh', 'Chế độ', 'ID', 'Ngày', 'Số CT', 'Nghiệp vụ', 'Diễn giải', 'Hóa đơn', 'Nợ', 'Có', 'VND', 'Đảo ID', 'Người lập', 'Người duyệt', 'Ghi sổ lúc'], ',', '"', '');
+            fputcsv($out, ['Đơn vị', 'Chi nhánh', 'Chế độ', 'ID', 'Ngày', 'Số CT', 'Nghiệp vụ', 'Diễn giải', 'Mã nguồn', 'Đối tượng', 'Nợ', 'Có', 'VND', 'Đảo ID', 'Người lập', 'Người duyệt', 'Ghi sổ lúc'], ',', '"', '');
             foreach ($rows->cursor() as $row) {
                 $values = [$book->entity, $book->branch_id, $book->regime, $row->id, $row->date,
-                    $row->reference, VietnamLedger::KINDS[$row->kind], $row->description, $row->sale_code,
+                    $row->reference, VietnamLedger::KINDS[$row->kind], $row->description, $row->sale_code ?? $row->purchase_code, $row->partner,
                     $row->debit, $row->credit, $row->amount, $row->reversal_of, $row->created_by, $row->posted_by, $row->posted_at];
                 fputcsv($out, array_map(static fn ($value) => preg_match('/^[\s\p{C}]*[=+@-]/u', (string) $value)
                     ? "'" . $value : $value, $values), ',', '"', '');
@@ -106,6 +144,13 @@ final class VietnamLedgerController
             ] + ($action === 'reverse' ? ['entry' => 'required|integer|min:1'] : [
                 'kind' => ['required', Rule::in(array_keys(VietnamLedger::KINDS))],
                 'amount' => ['required', 'string', 'regex:/^[1-9][0-9]{0,17}$/D'],
+                'partner' => 'nullable|string|max:180',
+                'purchase_id' => 'nullable|integer|min:1',
+                'lines' => 'sometimes|array|min:1|max:40',
+                'lines.*' => 'array:debit,credit,amount',
+                'lines.*.debit' => ['required', 'string', 'regex:/^[1-9][0-9]{2,15}$/D'],
+                'lines.*.credit' => ['required', 'string', 'regex:/^[1-9][0-9]{2,15}$/D'],
+                'lines.*.amount' => ['required', 'string', 'regex:/^[1-9][0-9]{0,17}$/D'],
                 'sale_id' => 'nullable|required_if:kind,sale|integer|min:1',
                 'debit' => ['nullable', 'regex:/^[0-9]{3,16}$/D'],
                 'credit' => ['nullable', 'regex:/^[0-9]{3,16}$/D'],
@@ -127,6 +172,6 @@ final class VietnamLedgerController
             return back()->withInput()->withErrors(['ledger' => 'Trùng sổ, số chứng từ, hóa đơn hoặc chứng từ đảo.']);
         }
 
-        return redirect()->route('accountings.ledger', ['ym' => $input['ym']])->with('ledger_ok', 'Đã cập nhật sổ.');
+        return redirect()->route('accountings.ledger', ['ym' => $input['ym'], 'tab' => $request->input('return_tab') === 'match' ? 'match' : 'journal', 'source' => $request->input('kind') === 'purchase' ? 'purchase' : 'sale'])->with('ledger_ok', 'Đã cập nhật sổ.');
     }
 }

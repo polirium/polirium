@@ -68,6 +68,7 @@ final class VietnamLedger
             if ($action === 'close') {
                 $this->check(! $entries->whereNull('posted_at')->whereNull('discarded_at')->exists(), 'Còn chứng từ chờ duyệt.');
                 $this->check($this->differences($book, $period)?->doesntExist() ?? false, 'Cần đối chiếu hóa đơn bán hàng trước khi khóa.');
+                $this->check($this->differences($book, $period, true)?->doesntExist() ?? true, 'Cần đối chiếu nhập hàng trước khi khóa.');
                 $this->period($book, $month)->update(['closed_at' => now(), 'closed_by' => $actor]);
 
                 return;
@@ -75,6 +76,7 @@ final class VietnamLedger
 
             if ($action === 'draft' || $action === 'reverse') {
                 $this->check(substr($data['date'], 0, 7) === sprintf('%04d-%02d', $book->year, $month), 'Ngày ngoài kỳ đã chọn.');
+                $lines = [];
                 $row = [
                     'period_id' => $period->id, 'date' => $data['date'],
                     'reference' => $data['reference'], 'description' => $data['description'],
@@ -86,13 +88,36 @@ final class VietnamLedger
                         ->whereNotNull('posted_at')->whereNull('reversal_of')
                         ->where('id', $data['entry'])->lockForUpdate()->firstOrFail();
                     $this->check($original->date <= $row['date'], 'Ngày điều chỉnh phải từ ngày chứng từ gốc.');
+                    $row['partner'] = $original->partner;
+                    foreach (DB::table('vn_entry_lines')->where('entry_id', $original->id)->get() as $item) {
+                        $lines[] = ['debit' => $item->credit, 'credit' => $item->debit, 'amount' => $item->amount];
+                    }
                     $row += ['kind' => $original->kind, 'amount' => $original->amount,
                         'debit' => $original->credit, 'credit' => $original->debit, 'reversal_of' => $original->id];
                 } else {
-                    $row += ['kind' => $data['kind'], 'amount' => $data['amount']];
+                    $row += ['kind' => $data['kind'], 'amount' => $data['amount'], 'partner' => $data['partner'] ?? null];
+                    $this->check((bool) preg_match('/^[1-9][0-9]{0,17}$/D', (string) $row['amount']), 'Số tiền không hợp lệ.');
                     if ($book->regime !== 'TT152') {
-                        $this->check(! empty($data['debit']) && ! empty($data['credit']) && $data['debit'] !== $data['credit'], 'Cần hai tài khoản khác nhau.');
-                        $row += ['debit' => $data['debit'], 'credit' => $data['credit']];
+                        $lines = $data['lines'] ?? [array_intersect_key($data, array_flip(['debit', 'credit', 'amount']))];
+                        $remaining = (int) $row['amount'];
+                        foreach ($lines as $line) {
+                            $this->check(preg_match('/^[1-9][0-9]{2,15}$/D', $line['debit'] ?? '') &&
+                                preg_match('/^[1-9][0-9]{2,15}$/D', $line['credit'] ?? '') &&
+                                $line['debit'] !== $line['credit'], 'Cần hai tài khoản khác nhau cho mỗi dòng.');
+                            $this->check(preg_match('/^[1-9][0-9]{0,17}$/D', (string) $line['amount']) && $line['amount'] <= $remaining, 'Kiểm tra giá trị từng dòng.');
+                            $remaining -= (int) $line['amount'];
+                        }
+                        $this->check($remaining === 0, 'Tổng các dòng phải bằng số tiền chứng từ.');
+                        if (count($lines) === 1) {
+                            $row += array_intersect_key(reset($lines), array_flip(['debit', 'credit']));
+                            $lines = [];
+                        }
+                    }
+                    if ($row['kind'] === 'purchase' && ! empty($data['purchase_id'])) {
+                        $purchase = DB::table('vendor_purchases')->where('branch_id', $book->branch_id)
+                            ->where('status', 'success')->where('id', $data['purchase_id'])->lockForUpdate()->first();
+                        $this->check($purchase && substr($purchase->created_at, 0, 10) === $row['date'] && (string) $purchase->need_pay === (string) $row['amount'], 'Kiểm tra ngày và số tiền phiếu nhập.');
+                        $row += ['purchase_id' => $purchase->id, 'active_purchase_id' => $purchase->id, 'purchase_code' => $purchase->code];
                     }
                     if ($row['kind'] === 'sale') {
                         $sale = DB::table('product_payments')->where('branch_id', $book->branch_id)
@@ -101,7 +126,10 @@ final class VietnamLedger
                         $row += ['sale_id' => $sale->id, 'active_sale_id' => $sale->id, 'sale_code' => $sale->code];
                     }
                 }
-                DB::table('vn_entries')->insert($row);
+                $id = DB::table('vn_entries')->insertGetId($row);
+                foreach ($lines as $line) {
+                    DB::table('vn_entry_lines')->insert(['entry_id' => $id, 'debit' => $line['debit'], 'credit' => $line['credit'], 'amount' => $line['amount']]);
+                }
 
                 return;
             }
@@ -110,7 +138,7 @@ final class VietnamLedger
             $this->check(! $entry->posted_at && ! $entry->discarded_at, 'Chứng từ đã xử lý.');
             if ($action === 'discard') {
                 DB::table('vn_entries')->where('id', $entry->id)->update([
-                    'discarded_at' => now(), 'discarded_by' => $actor, 'active_sale_id' => null, 'reversal_of' => null,
+                    'discarded_at' => now(), 'discarded_by' => $actor, 'active_purchase_id' => null, 'active_sale_id' => null, 'reversal_of' => null,
                 ]);
 
                 return;
@@ -118,7 +146,13 @@ final class VietnamLedger
             $this->check($action === 'post' && $entry->created_by != $actor, 'Cần người khác duyệt ghi sổ.');
             if ($entry->reversal_of) {
                 DB::table('vn_entries')->where('id', $entry->reversal_of)
-                    ->where('period_id', $period->id)->update(['active_sale_id' => null]);
+                    ->where('period_id', $period->id)->update(['active_purchase_id' => null, 'active_sale_id' => null]);
+            }
+            if ($entry->purchase_id) {
+                $this->check(DB::table('vendor_purchases')->where([
+                    'id' => $entry->purchase_id, 'branch_id' => $book->branch_id, 'status' => 'success',
+                    'need_pay' => $entry->amount, 'code' => $entry->purchase_code,
+                ])->whereDate('created_at', $entry->date)->lockForUpdate()->first() !== null, 'Phiếu nhập đã thay đổi.');
             }
             if ($entry->sale_id) {
                 $this->check(DB::table('product_payments')->where([
@@ -130,28 +164,36 @@ final class VietnamLedger
         });
     }
 
-    // Check both directions: missing entries and stale/cancelled source sales.
-    public function differences(object $book, object $period): ?Builder
+    public function lines(Builder $entries): Builder
     {
-        if (! Schema::hasTable('product_payments')) {
+        return DB::query()->fromSub($entries, 'e')
+            ->leftJoin('vn_entry_lines as l', 'l.entry_id', '=', 'e.id')
+            ->selectRaw('e.id, e.date, e.reference, e.description, e.partner, e.kind, e.reversal_of, e.sale_code, e.purchase_code, e.created_by, e.posted_by, e.posted_at, COALESCE(l.amount,e.amount) as amount, COALESCE(l.debit,e.debit) as debit, COALESCE(l.credit,e.credit) as credit')
+            ->orderBy('e.date')->orderBy('e.id')->orderBy('l.id');
+    }
+
+    public function differences(object $book, object $period, bool $purchase = false): ?Builder
+    {
+        $table = $purchase ? 'vendor_purchases' : 'product_payments';
+        $field = $purchase ? 'need_pay' : 'value';
+        $key = $purchase ? 'purchase_id' : 'sale_id';
+        $code = $purchase ? 'purchase_code' : 'sale_code';
+        if (! Schema::hasTable($table)) {
             return null;
         }
-
         $start = sprintf('%04d-%02d-01', $book->year, $period->month);
         $end = date('Y-m-d', strtotime($start . ' +1 month'));
-        $sales = DB::table('product_payments')->where('branch_id', $book->branch_id)
-            ->where('status', 'success')->where('created_at', '>=', $start)->where('created_at', '<', $end)
-            ->where('value', '>', 0);
-        $posted = $this->entries($period->id)->whereNotNull('posted_at')->whereNotNull('sale_id')
-            ->whereNotExists(fn ($q) => $q->from('vn_entries as r')->whereColumn('r.reversal_of', 'vn_entries.id')
-                ->where('r.period_id', $period->id)->whereNotNull('r.posted_at'));
-
-        $missing = DB::query()->fromSub(clone $sales, 's')->leftJoinSub(clone $posted, 'e', 'e.sale_id', '=', 's.id')
+        $sources = DB::table($table)->select('id', 'code', 'created_at', "$field as value")
+            ->where('branch_id', $book->branch_id)->where('status', 'success')
+            ->where('created_at', '>=', $start)->where('created_at', '<', $end)->where($field, '>', 0);
+        $posted = $this->entries($period->id)->whereNotNull('posted_at')->whereNotNull("active_$key")
+            ->select('id', 'amount', 'date', "$key as source_id", "$code as source_code");
+        $missing = DB::query()->fromSub(clone $sources, 's')->leftJoinSub(clone $posted, 'e', 'e.source_id', '=', 's.id')
             ->whereNull('e.id')->selectRaw('s.id, s.code, s.created_at as sold, s.value, null as recorded');
-        $stale = DB::query()->fromSub($posted, 'e')->leftJoinSub($sales, 's', 'e.sale_id', '=', 's.id')
+        $stale = DB::query()->fromSub($posted, 'e')->leftJoinSub($sources, 's', 'e.source_id', '=', 's.id')
             ->where(fn ($q) => $q->whereNull('s.id')->orWhereColumn('s.value', '<>', 'e.amount')
-                ->orWhereColumn('s.code', '<>', 'e.sale_code')->orWhereRaw('DATE(s.created_at) <> e.date'))
-            ->selectRaw('e.sale_id as id, e.sale_code as code, e.date as sold, s.value, e.amount as recorded');
+                ->orWhereColumn('s.code', '<>', 'e.source_code')->orWhereRaw('DATE(s.created_at) <> e.date'))
+            ->selectRaw('e.source_id as id, e.source_code as code, e.date as sold, s.value, e.amount as recorded');
 
         return DB::query()->fromSub($missing->unionAll($stale), 'differences')->orderBy('id');
     }

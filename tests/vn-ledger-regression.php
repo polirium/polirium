@@ -49,11 +49,16 @@ verify($app['validator']->make(['ym' => '2026-01'], [
     'ym' => ['required', 'date_format:Y-m', 'after_or_equal:2026-01', 'before:2100-01'],
 ])->passes());
 $migration = require dirname(__DIR__) . '/platform/modules/accounting/database/migrations/2026_12_14_120000_create_vn_accounting_books.php';
+$extension = require dirname(__DIR__) . '/platform/modules/accounting/database/migrations/2026_12_14_150000_extend_vn_journal.php';
+require_once dirname(__DIR__) . '/platform/modules/accounting/src/Services/JournalReport.php';
 $migration->up();
+$extension->up();
+$extension->down();
 $migration->down();
 DB::statement('CREATE TABLE product_payments (id INTEGER PRIMARY KEY, branch_id INTEGER, code TEXT, value INTEGER, status TEXT, created_at TEXT)');
 DB::table('product_payments')->insert(['branch_id' => 101, 'code' => 'TEST-SALE', 'value' => 45000, 'status' => 'success', 'created_at' => '2031-01-31 23:59:59']);
 $migration->up();
+$extension->up();
 $ledger = new VietnamLedger();
 $ledger->open(101, 2031, 'Demo A', 'TT99', 77);
 $ledger->open(102, 2031, 'Demo B', 'TT152', 77);
@@ -95,6 +100,30 @@ $ledger->change($b, 1, 77, 'draft', ['kind' => 'receipt'] + $row);
 rejected(fn () => $ledger->change($b, 1, 78, 'close', []));
 $ledger->change($b, 1, 77, 'discard', ['entry' => 4]);
 $ledger->change($b, 1, 78, 'close', []);
+DB::statement('CREATE TABLE vendor_purchases (id INTEGER PRIMARY KEY, branch_id INTEGER, code TEXT, need_pay INTEGER, status TEXT, created_at TEXT)');
+DB::table('vendor_purchases')->insert(['branch_id' => 101, 'code' => 'TEST-P', 'need_pay' => 11000, 'status' => 'success', 'created_at' => '2031-02-05 08:01:00']);
+$multi=['date' => '2031-02-05', 'reference' => 'MULTI', 'description' => 'Demo', 'partner' => 'Demo',
+    'kind' => 'purchase', 'purchase_id' => 1, 'amount' => 11000, 'lines' => [
+        ['debit' => '156', 'credit' => '331', 'amount' => 10000],
+        ['debit' => '133', 'credit' => '331', 'amount' => 1000],
+    ]];
+$feb=$ledger->period($a, 2)->first();
+rejected(fn () => $ledger->change($a, 2, 78, 'close', []));
+rejected(fn () => $ledger->change($a, 2, 77, 'draft', ['amount' => 12000] + $multi));
+$ledger->change($a, 2, 77, 'draft', $multi);
+$ledger->change($a, 2, 78, 'post', ['entry' => 5]);
+verify($ledger->differences($a, $feb, true)->count() === 0);
+$report=new Polirium\Modules\Accounting\Services\JournalReport($ledger);
+$figures=$report->forMonth($a, $feb, 'accounts', '331');
+verify($figures['running'] === '-11000' && $figures['balances'][131]['opening'] === '45000');
+verify($figures['partners'][331]['Demo']['credit'] === '11000');
+$ledger->change($a, 2, 77, 'reverse', ['reference' => 'R2', 'entry' => 5] + $multi);
+$ledger->change($a, 2, 78, 'post', ['entry' => 6]);
+verify($report->forMonth($a, $feb, 'accounts', '331')['running'] === '0');
+verify($ledger->differences($a, $feb, true)->count() === 1);
+DB::table('vn_entry_lines')->delete();
+DB::table('vn_entries')->delete();
+$extension->down();
 $migration->down();
 verify(DB::table('product_payments')->count() === 1);
 echo "Vietnam ledger OK\n";
