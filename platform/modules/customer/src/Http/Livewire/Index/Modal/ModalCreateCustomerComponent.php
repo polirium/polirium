@@ -3,8 +3,8 @@
 namespace Polirium\Modules\Customer\Http\Livewire\Index\Modal;
 
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\On;
 use Livewire\Component;
 use Polirium\Modules\Customer\Http\Model\Customer;
@@ -12,8 +12,6 @@ use Polirium\Modules\Customer\Http\Model\CustomerGroup;
 
 class ModalCreateCustomerComponent extends Component
 {
-    private const DUPLICATE_EMAIL = 'Email này đã được sử dụng cho khách hàng khác. Vui lòng nhập email khác hoặc để trống.';
-
     protected $listeners = [
         'refresh-modal-create-customer' => '$refresh',
     ];
@@ -45,10 +43,7 @@ class ModalCreateCustomerComponent extends Component
             'customer.type' => 'nullable|boolean|in:0,1',
             'customer.company' => 'nullable|string|max:255',
             'customer.vat' => 'nullable|string|max:255',
-            'customer.email' => [
-                'nullable', 'string', 'max:255', 'email',
-                Rule::unique('customers', 'email')->ignore((int) $this->customer_id),
-            ],
+            'customer.email' => 'nullable|string|max:255|email',
             'customer.facebook' => 'nullable|string|max:255',
             'customer.note' => 'nullable|string|max:255',
             'customer_groups' => 'nullable|array',
@@ -60,8 +55,20 @@ class ModalCreateCustomerComponent extends Component
     {
         return [
             'customer.email.email' => 'Địa chỉ email không đúng định dạng.',
-            'customer.email.unique' => self::DUPLICATE_EMAIL,
         ];
+    }
+
+    #[Computed]
+    public function sharedEmail(): bool
+    {
+        $email = $this->customer['email'] ?? null;
+        if (! is_string($email) || trim($email) === '' || $this->getErrorBag()->has('customer.email')) {
+            return false;
+        }
+
+        return Customer::where('email', trim($email))
+            ->where('id', '<>', (int) $this->customer_id)
+            ->exists();
     }
 
     private function normalizeEmail(): void
@@ -250,13 +257,13 @@ class ModalCreateCustomerComponent extends Component
                 $cust = Customer::create($this->customer);
             }
         } catch (UniqueConstraintViolationException $e) {
-            // A concurrent save can claim the email after validation.
+            // Installations that have not run the shared-email migration still enforce uniqueness.
             $detail = $e->errorInfo[2] ?? '';
             if (! str_contains($detail, 'customers_email_unique') && ! str_contains($detail, 'customers.email')) {
                 throw $e;
             }
 
-            throw ValidationException::withMessages(['customer.email' => self::DUPLICATE_EMAIL]);
+            throw ValidationException::withMessages(['customer.email' => 'Hệ thống chưa cập nhật để cho phép dùng chung email. Vui lòng liên hệ quản trị viên.']);
         }
 
         $cust->customerGroups()->sync($this->customer_groups ?? []);

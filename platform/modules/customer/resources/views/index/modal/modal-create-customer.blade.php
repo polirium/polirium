@@ -172,12 +172,17 @@
                     >
                         <div class="col-12">
                             <x-ui.form.input
-                                wire:model="customer.email"
+                                wire:model.blur="customer.email"
                                 :label="__('modules/customer::customer.email')"
                                 :placeholder="__('modules/customer::customer.enter_email')"
                                 icon="mail"
                                 type="email"
                             />
+                            @if ($this->sharedEmail)
+                                <div class="text-warning small mt-1" role="status">
+                                    Email này đã có ở hồ sơ khác. Bạn vẫn có thể lưu nếu các khách hàng dùng chung email nhận hóa đơn.
+                                </div>
+                            @endif
                         </div>
 
                         <div class="col-12">
