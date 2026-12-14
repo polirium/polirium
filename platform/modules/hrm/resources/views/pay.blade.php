@@ -86,6 +86,6 @@
 @endif
 @if($page==='insurance')
 <div class="card"><div class="card-header">Lũy kế các tháng đã duyệt đến {{ $ym }} · Dùng đối chiếu trước quyết toán</div>
-<div class="table-responsive"><table class="table"><thead><tr><th>Nhân viên</th><th>Số tháng</th><th>Thu nhập</th><th>BH cá nhân</th><th>BH và công đoàn DN</th><th>Thuế đã tính</th><th>Tổng cơ sở tính thuế tháng</th></tr></thead>
-<tbody>@foreach($yearly as $id=>$totals)<tr><td>{{ $staff[$id]->name }}</td>@foreach($totals as $n)<td>{{ $money($n) }}</td>@endforeach</tr>@endforeach</tbody></table></div></div>
+<div class="table-responsive"><table class="table"><thead><tr><th>Nhân viên</th><th>Số tháng</th><th>Thu nhập</th><th>BH cá nhân</th><th>BH và công đoàn DN</th><th>Thuế đã tính</th><th>Tổng cơ sở tính thuế tháng</th><th>Cơ sở lũy kế</th><th>Thuế ước tính đủ năm</th><th>Chênh lệch</th></tr></thead>
+<tbody>@foreach($yearly as $id=>$totals)<tr><td>{{ $staff[$id]->name }}</td>@foreach($totals as $n)<td>{{ $money($n) }}</td>@endforeach @if($totals['months']!==12)<td colspan="2">Chưa đủ 12 tháng</td>@endif</tr>@endforeach</tbody></table></div></div>
 @endif

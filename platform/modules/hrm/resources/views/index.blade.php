@@ -9,7 +9,7 @@
     $eventsLabel=['transfer'=>'Điều chuyển','award'=>'Khen thưởng','discipline'=>'Kỷ luật','leave'=>'Nghỉ việc','note'=>'Ghi nhận'];
     $actions=['lock'=>'Duyệt và khóa công','unlock'=>'Mở lại bảng công','prepare'=>'Tính và trình duyệt','reject'=>'Trả lại bảng lương','approve'=>'Duyệt và ghi sổ','payment'=>'Lập xác nhận chi','cancel_payment'=>'Hủy đề nghị chi','confirm'=>'Xác nhận đã chi và ghi sổ'];
     $types=['work'=>'Đi làm','paid'=>'Nghỉ hưởng lương','unpaid'=>'Nghỉ không lương'];
-    $selectStaff=fn()=>view('modules/hrm::selector',compact('active'));
+    $selectStaff=fn()=>view('modules/hrm::selector',['active'=>$active]);
 @endphp
 <style>
 .hr-area{font-variant-numeric:tabular-nums;min-width:0}

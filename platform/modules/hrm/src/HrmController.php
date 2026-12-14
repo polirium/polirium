@@ -51,6 +51,9 @@ final class HrmController
             $data['run'] = $run;
             $data['people'] = isset($snap['policy']) ? $snap['people'] : [];
             $data['policy'] = $snap['policy'] ?? $w->effective('policy')->first();
+            if ($page==='contracts') {
+                $data['versions'] = $w->records('contract')->where('ym','<=',$ym)->orderByDesc('ym')->get();
+            }
             $data['contracts'] = $w->effective('contract');
             $data['inputs'] = $w->month('input')->keyBy('staff_id');
             $data['payment'] = $snap['payment'] ?? [];
@@ -61,14 +64,26 @@ final class HrmController
                 $yearly = [];
                 foreach (DB::table('hr_runs')->where('branch_id',$branch)->whereBetween('ym',[substr($ym,0,4).'-01',$ym])
                     ->whereIn('status',['approved','paying','paid'])->get() as $past) {
-                    foreach (json_decode($past->snapshot,true)['people'] as $id=>$person) {
-                        $yearly[$id] ??= ['months'=>0,'gross'=>0,'employee'=>0,'employer'=>0,'tax'=>0,'taxable'=>0];
+                    $pastSnap = json_decode($past->snapshot,true);
+                    foreach ($pastSnap['people'] as $id=>$person) {
+                        $yearly[$id] ??= ['months'=>0,'gross'=>0,'employee'=>0,'employer'=>0,'tax'=>0,'taxable'=>0,'annual_basis'=>0];
                         $yearly[$id]['months']++;
+                        $v = $person['amounts'];
+                        $yearly[$id]['annual_basis'] += $v['gross'] - $v['exempt'] - $v['employee']
+                            - $pastSnap['policy']['personal'] - $pastSnap['policy']['dependent'] * $person['contract']['children'];
                         foreach (['gross','employee','employer','tax','taxable'] as $key) {
                             $yearly[$id][$key] += $person['amounts'][$key];
                         }
                     }
                 }
+                foreach ($yearly as &$totals) {
+                    $totals['annual_basis'] = max(0,$totals['annual_basis']);
+                    if ($totals['months'] === 12) {
+                        $totals['annual_tax'] = Payroll::tax($totals['annual_basis'],12);
+                        $totals['difference'] = $totals['annual_tax'] - $totals['tax'];
+                    }
+                }
+                unset($totals);
                 $data['yearly'] = $yearly;
             }
         }
@@ -82,7 +97,7 @@ final class HrmController
         $request->validate(['ym'=>'required','action'=>'required|string']);
         $action = $request->input('action');
         [$target,$permissions] = match ($action) {
-            'staff' => ['people',['view','manage']],
+            'staff','profile' => ['people',['view','manage']],
             'history' => ['history',['view','manage']],
             'time','import' => ['time',['time']],
             'shift','schedule' => ['shifts',['time']],
@@ -114,6 +129,8 @@ final class HrmController
             'staff'=>['code'=>['required','regex:/^[A-Za-z0-9._-]{1,40}$/D'],'name'=>'required|string|max:120',
                 'joined'=>'required|date_format:Y-m-d','email'=>'nullable|email|max:150','phone'=>'nullable|string|max:30',
                 'department'=>'required|string|max:100','position'=>'required|string|max:100',
+                'user_id'=>['nullable','integer',Rule::exists('user_branches','user_id')->where('branch_id',$w->branch)]],
+            'profile'=>$staff+['name'=>'required|string|max:120','email'=>'nullable|email|max:150','phone'=>'nullable|string|max:30',
                 'user_id'=>['nullable','integer',Rule::exists('user_branches','user_id')->where('branch_id',$w->branch)]],
             'history'=>$staff+['day'=>'required|date_format:Y-m-d','event'=>'required|in:transfer,award,discipline,leave,note',
                 'department'=>'required_if:event,transfer|nullable|string|max:100','position'=>'required_if:event,transfer|nullable|string|max:100',

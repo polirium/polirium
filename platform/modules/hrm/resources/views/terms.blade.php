@@ -83,3 +83,11 @@
 @endforeach
 </tbody></table></div>
 @endunless
+@if($isContract)
+<details class="card card-body"><summary>Lịch sử hợp đồng và phụ lục</summary>
+    @foreach($versions as $version)
+        @php($c=json_decode($version->data,true))
+        <div class="border-bottom py-2">{{ $version->ym }} · {{ $staff[$version->staff_id]->name }} · {{ $c['number'] }} · {{ $c['expense'] }} · {{ $money($c['rate']) }} ₫ · {{ $c['appendix']??'' }}</div>
+    @endforeach
+</details>
+@endif

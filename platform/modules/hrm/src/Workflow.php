@@ -113,6 +113,8 @@ final class Workflow
             $c = $contracts->get($id);
             Payroll::check($c && (!$c['until'] || $c['until'] >= $this->ym.'-01'), "$code thiếu hợp đồng còn hiệu lực.");
             $a = $p['attendance'];
+            $dates = $this->month('time')->where('staff_id',$id);
+            Payroll::check(!$c['until'] || $dates->max('day') <= $c['until'], "$code có công sau ngày hết hạn hợp đồng.");
             if ($c['mode'] === 'month') {
                 Payroll::check($a['days']+$a['paid'] <= $policy['days'], "$code vượt ngày công chuẩn. Kiểm tra công và tăng ca.");
             }
@@ -139,9 +141,13 @@ final class Workflow
         $book = $ledger->book($this->branch,(int)substr($this->ym,0,4));
         Payroll::check($book && $book->regime!=='TT152','Cần mở sổ doanh nghiệp cùng chi nhánh và năm.');
         $month = (int)substr($this->ym,5);
+        if ($payment !== null) {
+            $accrual = $this->run()->value('accrual_id');
+            Payroll::check(!DB::table('vn_entries')->where('reversal_of',$accrual)->whereNull('discarded_at')->exists(), 'Bút toán lương đã có chứng từ đảo.');
+        }
         $period = $ledger->period($book,$month)->lockForUpdate()->firstOrFail();
         Payroll::check(!$ledger->entries($period->id)->where('source_key','closing:'.$period->id)->exists(), 'Tháng đã có kết chuyển.');
-        $lines = Payroll::lines($snap['people'],$payment['account'] ?? null);
+        $lines = Payroll::lines($snap['people'],$payment['account'] ?? null,$book->regime);
         $ref = ($payment?'CTL-':'BL-').$this->ym.'-'.bin2hex(random_bytes(3));
         $ledger->change($book,$month,$maker,'draft',[
             'kind'=>'other','date'=>$payment['date'] ?? date('Y-m-t',strtotime($this->ym.'-01')),
@@ -166,7 +172,7 @@ final class Workflow
             $staff = $id ? $this->staff()->where('id',$id)->lockForUpdate()->firstOrFail() : null;
             unset($v['staff_id']);
             $allowed = match ($action) {
-                'staff','history','shift','time','import','schedule','lock' => ['open'],
+                'staff','profile','history','shift','time','import','schedule','lock' => ['open'],
                 'contract','input','policy' => ['open','locked'],
                 'unlock','prepare' => ['locked'],
                 'reject','approve' => ['prepared'],
@@ -181,13 +187,16 @@ final class Workflow
                     Payroll::check(!$this->staff()->where('code',$v['code'])->exists(), 'Mã nhân viên đã tồn tại.');
                     $id = $this->staff()->insertGetId(['branch_id'=>$this->branch]+$v);
                     break;
+                case 'profile':
+                    $this->staff()->where('id',$id)->update($v);
+                    break;
                 case 'history':
                     if ($v['event']==='transfer') {
                         $this->staff()->where('id',$id)->update(['department'=>$v['department'],'position'=>$v['position']]);
                         $v['previous'] = $staff->department.' / '.$staff->position;
                     }
                     if ($v['event']==='leave') {
-                        Payroll::check($v['day'] >= $staff->joined && !$staff->left_on, 'Kiểm tra ngày nghỉ việc.');
+                        Payroll::check($v['day'] >= $staff->joined && !$staff->left_on && !$this->records('time')->where('staff_id',$id)->where('slot','>',"$id-".$v['day'])->exists(), 'Kiểm tra ngày nghỉ việc.');
                         $this->staff()->where('id',$id)->update(['left_on'=>$v['day']]);
                     }
                     $this->put('history',bin2hex(random_bytes(12)),$id,$v,$actor);

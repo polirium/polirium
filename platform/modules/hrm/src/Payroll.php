@@ -94,7 +94,7 @@ final class Payroll
             + ['allowance'=>$c['allowance']] + $parts + $input + $a;
     }
 
-    public static function lines(array $people, ?string $payment = null): array
+    public static function lines(array $people, ?string $payment = null, string $regime = 'TT99'): array
     {
         $totals = [];
         $add = function ($dr, $cr, $amount) use (&$totals) {
@@ -112,7 +112,7 @@ final class Payroll
             }
             $expense = $p['contract']['expense'];
             $add($expense, '334', $v['gross']);
-            foreach (['social'=>'3383','health'=>'3384','job'=>'3386'] as $key=>$account) {
+            foreach (['social'=>'3383','health'=>'3384','job'=>($regime==='TT133'?'3385':'3386')] as $key=>$account) {
                 $add('334', $account, $v[$key]);
                 $add($expense, $account, $v['company_'.$key]);
             }

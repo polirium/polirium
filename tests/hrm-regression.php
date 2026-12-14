@@ -62,4 +62,6 @@ $w->change('confirm',[],78);
 rejected(fn ()=>$w->change('confirm',[],78));
 verify(DB::table('vn_entries')->whereNotNull('posted_at')->count()===2);
 verify($w->run()->value('status')==='paid');
+verify(DB::table('vn_entry_lines')->where('credit','3385')->count()===2);
+verify(!DB::table('vn_entry_lines')->where('credit','3386')->exists());
 echo "HR payroll OK\n";

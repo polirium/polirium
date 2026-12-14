@@ -54,6 +54,23 @@
 </details>
 @endif
 @endif
+@if($page==='people' && $canWrite && !$locked && count($staff))
+<details class="card card-body"><summary>Sửa thông tin liên hệ và tài khoản bán hàng</summary>
+    <form method="post" action="{{ route('hrm.save') }}" class="row g-3 mt-1" id="hr-contact">
+        @include('modules/hrm::context')
+        <label class="col-md-3">Nhân viên<select class="form-select" name="staff_id" required><option value="">Chọn hồ sơ</option>@foreach($staff as $s)<option value="{{ $s->id }}">{{ $s->code }} · {{ $s->name }}</option>@endforeach</select></label>
+        @foreach(['name'=>'Họ tên','phone'=>'Điện thoại','email'=>'Email','user_id'=>'ID tài khoản'] as $key=>$label)
+            <label class="col-md-3">{{ $label }}<input name="{{ $key }}" class="form-control" @required($key==='name')></label>
+        @endforeach
+        <div><button class="btn" name="action" value="profile">Cập nhật</button></div>
+    </form>
+    <script>
+        (()=>{const f=document.getElementById('hr-contact'), people=@js($staff);
+            f.elements.staff_id.onchange=()=>{ for(const k of ['name','phone','email','user_id']) f.elements[k].value=people[f.elements.staff_id.value]?.[k]??''; };
+        })();
+    </script>
+</details>
+@endif
 @if($page==='time' && in_array($state,['open','locked']))
     @can('hrm.lock')@include('modules/hrm::action',['action'=>$locked?'unlock':'lock'])@endcan
 @endif
