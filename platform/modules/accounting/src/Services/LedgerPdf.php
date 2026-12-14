@@ -40,7 +40,9 @@ final class LedgerPdf
             }
         }
 
-        return ucfirst(implode(' ', $out) ?: 'không') . ' đồng';
+        $text = implode(' ', $out) ?: 'không';
+
+        return mb_strtoupper(mb_substr($text, 0, 1)) . mb_substr($text, 1) . ' đồng';
     }
 
     public function render(object $book, object $period, string $type, ?int $id, ?string $account)
@@ -70,7 +72,8 @@ final class LedgerPdf
         abort_if(! $hkd && $type === 'household', 404);
         if ($type === 'voucher') {
             $entry = $posted->where('id', $id)->firstOrFail();
-            if (! $entry->reversal_of && in_array($entry->kind, ['receipt', 'expense'])) {
+            if (! $entry->reversal_of && in_array($entry->kind, ['receipt', 'expense']) &&
+                ($hkd || str_starts_with((string) ($entry->kind === 'receipt' ? $entry->debit : $entry->credit), '111'))) {
                 $title = $entry->kind === 'receipt' ? 'Phiếu thu' : 'Phiếu chi';
             }
             $headers = $hkd ? ['Nội dung', 'Số tiền'] : ['Nội dung', 'TK Nợ', 'TK Có', 'Số tiền'];

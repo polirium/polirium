@@ -140,7 +140,7 @@ final class VietnamLedger
                     }
                     if ($row['kind'] === 'purchase' && ! empty($data['purchase_id'])) {
                         $purchase = DB::table('vendor_purchases')->where('branch_id', $book->branch_id)
-                            ->where('status', 'success')->where('id', $data['purchase_id'])->lockForUpdate()->first();
+                            ->whereIn('status', ['success', 'refund'])->where('id', $data['purchase_id'])->lockForUpdate()->first();
                         $this->check($purchase && substr($purchase->created_at, 0, 10) === $row['date'] && (string) $purchase->need_pay === (string) $row['amount'], 'Kiểm tra ngày và số tiền phiếu nhập.');
                         $row += ['purchase_id' => $purchase->id, 'active_purchase_id' => $purchase->id, 'purchase_code' => $purchase->code];
                     }
@@ -182,9 +182,9 @@ final class VietnamLedger
             }
             if ($entry->purchase_id) {
                 $this->check(DB::table('vendor_purchases')->where([
-                    'id' => $entry->purchase_id, 'branch_id' => $book->branch_id, 'status' => 'success',
+                    'id' => $entry->purchase_id, 'branch_id' => $book->branch_id,
                     'need_pay' => $entry->amount, 'code' => $entry->purchase_code,
-                ])->whereDate('created_at', $entry->date)->lockForUpdate()->first() !== null, 'Phiếu nhập đã thay đổi.');
+                ])->whereIn('status', ['success', 'refund'])->whereDate('created_at', $entry->date)->lockForUpdate()->first() !== null, 'Phiếu nhập đã thay đổi.');
             }
             if ($entry->sale_id) {
                 $this->check(DB::table('product_payments')->where([
@@ -216,7 +216,7 @@ final class VietnamLedger
         $start = sprintf('%04d-%02d-01', $book->year, $period->month);
         $end = date('Y-m-d', strtotime($start . ' +1 month'));
         $sources = DB::table($table)->select('id', 'code', 'created_at', "$field as value")
-            ->where('branch_id', $book->branch_id)->where('status', 'success')
+            ->where('branch_id', $book->branch_id)->whereIn('status', $purchase ? ['success', 'refund'] : ['success'])
             ->where('created_at', '>=', $start)->where('created_at', '<', $end)->where($field, '>', 0);
         $posted = $this->entries($period->id)->whereNotNull('posted_at')->whereNotNull("active_$key")
             ->select('id', 'amount', 'date', "$key as source_id", "$code as source_code");

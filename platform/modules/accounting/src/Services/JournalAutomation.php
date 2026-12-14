@@ -42,7 +42,7 @@ final class JournalAutomation
             return [];
         }
         $start = sprintf('%04d-%02d-01', $book->year, $period->month);
-        $query = DB::table($table)->where('branch_id', $book->branch_id)->where('status', 'success')
+        $query = DB::table($table)->where('branch_id', $book->branch_id)->whereIn('status', $type === 'purchase' ? ['success', 'refund'] : ['success'])
             ->where('created_at', '>=', $start)->where('created_at', '<', date('Y-m-d', strtotime("$start +1 month")))
             ->orderBy('id');
         if (Schema::hasColumn($table, 'deleted_at')) {

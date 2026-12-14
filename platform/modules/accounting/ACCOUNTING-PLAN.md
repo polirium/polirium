@@ -4,7 +4,7 @@ Phạm vi bản demo ngày 14/12/2026 là sổ quản trị nội bộ theo chi 
 
 ## 1. Không gian làm việc
 
-Từ menu Kế toán mở trực tiếp màn hình cần dùng. Trong sổ, thanh bên giữ nguyên tháng và chỉ ra vị trí hiện tại. Trên điện thoại dùng bộ chọn phân hệ. Khi đổi chi nhánh phải tải lại, máy chủ từ chối ghi từ biểu mẫu của chi nhánh trước.
+Từ menu Kế toán mở trực tiếp màn hình cần dùng. Trong sổ, bộ chọn phân hệ giữ nguyên tháng và chỉ ra vị trí hiện tại. Khi đổi chi nhánh phải tải lại, máy chủ từ chối ghi từ biểu mẫu của chi nhánh trước.
 
 | Nhóm | Luồng đã triển khai | Điều kiện kiểm thử |
 |---|---|---|
@@ -38,6 +38,28 @@ Từ menu Kế toán mở trực tiếp màn hình cần dùng. Trong sổ, than
 | P2 | Tích hợp | Chọn nhà cung cấp hóa đơn, chữ ký số, môi trường thử và tài khoản được ủy quyền. Thử gửi, nhận trạng thái, chống gửi lặp và lưu vết |
 | P2 | Vận hành | Thử khôi phục bản sao, chạy song song một kỳ, có biên bản đối chiếu, phê duyệt triển khai và phương án quay lui |
 
-## 4. Giới hạn của bản demo
+## 4. Rà soát luồng ghi sổ, in và hóa đơn điện tử
+
+| Luồng | Đã kiểm tra | Còn thiếu hoặc phải xác minh trước vận hành |
+|---|---|---|
+| Thiết lập | Hồ sơ đơn vị theo năm, quyền quản lý, khóa chỉnh sửa sau kỳ khóa đầu tiên | Lưu phiên bản hồ sơ tại thời điểm từng lần ký, lưu hồ sơ đính kèm |
+| Bán và mua | Lập thủ công, lập lô, kiểm tra trạng thái, trả hàng, tách GTGT do người nhập xác định | Tự đối chiếu hóa đơn gốc với từng dòng trả, thanh toán ngay, bù trừ, phân bổ chiết khấu và công nợ theo hạn |
+| Kho | So thẻ với tồn hiện tại, giá tại giao dịch, phát hiện bất nhất | Đối chiếu giá trị tồn với sổ cái, chi phí mua, trả hàng theo giá gốc và các phiếu thiếu lịch sử. Chưa có chặn khóa tự động cho mọi phiếu trả và giá vốn còn thiếu |
+| Quỹ, ngân hàng | Phiếu thu chi và sổ tiền, chứng từ đảo | Đối soát sao kê, kiểm kê quỹ, tra soát chênh lệch, tài khoản ngân hàng riêng và ngoại tệ |
+| Tổng hợp | Nhật ký, cân đối, kết chuyển, báo cáo nội bộ, hồ sơ hộ | Kiểm tra tính đầy đủ theo chế độ, phân bổ, khấu hao, lương, đối chiếu thuế, điều chỉnh liên kỳ, số so sánh và biểu mẫu nộp |
+| In và lưu | PDF sổ tháng và phiếu đã duyệt. Quyền xuất riêng. Chỉ phiếu tiền mặt đơn giản dùng tiêu đề phiếu thu hoặc phiếu chi cho doanh nghiệp | Chưa có lưu bản bất biến, ký số và biểu mẫu thuế đã nghiệm thu. Đối chiếu bản in với chứng từ gốc trước khi ký |
+| Hóa đơn điện tử | Rà soát phiếu bán thành công theo chi nhánh, kiểm tra sơ bộ thông tin người mua và số dòng hàng | Chưa xác thực với nhà cung cấp, chưa ký, gửi, tra cứu, điều chỉnh hay thay thế |
+
+### Lộ trình tích hợp hóa đơn
+
+1. Chọn nhà cung cấp và môi trường thử. Xác nhận loại hóa đơn, mẫu, ký hiệu, MST, quyền ký, chính sách số hóa đơn và thông tin đơn vị. Tách cấu hình từng đơn vị, lưu bí mật ngoài mã nguồn.
+2. Dùng một cấu trúc chung cho bên bán, bên mua, thời điểm, dòng hàng, đơn vị, số lượng, đơn giá, chiết khấu, thuế suất từng dòng, tiền thuế và tiền thanh toán. Đối chiếu tổng trước khi gửi. Không suy ngược thuế suất từ tổng tiền hoặc dùng mặc định.
+3. Tách bộ kết nối cho từng dịch vụ. Tạo bản nháp, xem trước, duyệt phát hành, ký và tra cứu. Khóa yêu cầu theo đơn vị, môi trường, loại thao tác và chứng từ. Khi mất kết nối phải tra cứu mã giao dịch trước khi gửi lại.
+4. Lưu lịch sử yêu cầu, trạng thái, mã tra cứu, XML đã ký và bản thể hiện PDF. Xử lý thông báo từ nhà cung cấp sau khi xác thực. Chứng từ đảo nội bộ không tự hủy hóa đơn đã phát hành.
+5. Thử trùng lệnh, timeout sau khi nhà cung cấp đã nhận, trả hàng từng phần, điều chỉnh, thay thế, sai thuế và phân quyền chéo. Chỉ bật thật sau đối chiếu và phê duyệt.
+
+Tài liệu tham khảo gồm [Viettel S-Invoice](https://solutions.viettel.vn/vi/hoa-don-dien-tu/ke-khai-hoa-don-dien-tu.html), [MISA meInvoice](https://doc.meinvoice.vn/itg/), [Nghị định 254/2026/NĐ-CP](https://vanban.chinhphu.vn/?classid=0&docid=218689&pageid=27160) và [Thông tư 91/2026/TT-BTC](https://vanban.chinhphu.vn/?docid=219006&pageid=27160).
+
+## 5. Giới hạn của bản demo
 
 Đề xuất định khoản theo công nợ, chưa tự suy ra thuế suất hoặc tách thanh toán. Đơn giá thẻ kho lúc trả có thể khác giá xuất ban đầu. Nhân viên cần kiểm tra độc lập. Kết chuyển tính trên phát sinh tháng và tập tài khoản đã hỗ trợ. Báo cáo tình hình tài chính nhóm theo đầu tài khoản, chưa ánh xạ thành bộ biểu mẫu nộp. Sổ hộ tách bán, mua, trả, thu và chi. Không sử dụng các bảng này thay hồ sơ khai thuế.

@@ -196,6 +196,10 @@ foreach (['sale'=>1100,'purchase'=>500,'sale_return'=>100,'purchase_return'=>50,
     if (!in_array($kind,['cogs','restore'])) {
         DB::table($table)->insert($doc+['id'=>5,$field=>$kind==='sale_return'?'100.00':$amount]);
     }
+    if ($kind === 'purchase') {
+        DB::table('vendor_purchases')->where('id',5)->update(['status'=>'refund']);
+        verify($ledger->differences($z,$jan,true)->count() === 1);
+    }
     $row=$auto->preview($z,$jan,$kind)[5];
     verify((int)$row['amount']===$amount);
     rejected(fn () => $auto->batch($z,1,77,$kind,[5=>'stale'],[]));
