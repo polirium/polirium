@@ -45,8 +45,8 @@ Từ menu Kế toán mở trực tiếp màn hình cần dùng. Trong sổ, bộ
 | Thiết lập | Hồ sơ đơn vị theo năm, quyền quản lý, khóa chỉnh sửa sau kỳ khóa đầu tiên | Lưu phiên bản hồ sơ tại thời điểm từng lần ký, lưu hồ sơ đính kèm |
 | Bán và mua | Lập thủ công, lập lô, kiểm tra trạng thái, trả hàng, tách GTGT do người nhập xác định | Tự đối chiếu hóa đơn gốc với từng dòng trả, thanh toán ngay, bù trừ, phân bổ chiết khấu và công nợ theo hạn |
 | Kho | So thẻ với tồn hiện tại, giá tại giao dịch, phát hiện bất nhất | Đối chiếu giá trị tồn với sổ cái, chi phí mua, trả hàng theo giá gốc và các phiếu thiếu lịch sử. Chưa có chặn khóa tự động cho mọi phiếu trả và giá vốn còn thiếu |
-| Quỹ, ngân hàng | Phiếu thu chi và sổ tiền, chứng từ đảo | Đối soát sao kê, kiểm kê quỹ, tra soát chênh lệch, tài khoản ngân hàng riêng và ngoại tệ |
-| Tổng hợp | Nhật ký, cân đối, kết chuyển, báo cáo nội bộ, hồ sơ hộ | Kiểm tra tính đầy đủ theo chế độ, phân bổ, khấu hao, lương, đối chiếu thuế, điều chỉnh liên kỳ, số so sánh và biểu mẫu nộp |
+| Quỹ, ngân hàng | Phiếu thu chi, sổ tiền, chứng từ đảo, kiểm kê số dư quỹ và đối chiếu sao kê CSV theo tài khoản | Tự ghép giao dịch khác mã, tra soát chênh lệch, tài khoản ngân hàng riêng và ngoại tệ |
+| Tổng hợp | Nhật ký, cân đối, kết chuyển, báo cáo nội bộ, hồ sơ hộ | Kiểm tra tính đầy đủ theo chế độ, phân bổ, khấu hao, điều chỉnh lương, đối chiếu thuế, điều chỉnh liên kỳ, số so sánh và biểu mẫu nộp |
 | In và lưu | PDF sổ tháng và phiếu đã duyệt. Quyền xuất riêng. Chỉ phiếu tiền mặt đơn giản dùng tiêu đề phiếu thu hoặc phiếu chi cho doanh nghiệp | Chưa có lưu bản bất biến, ký số và biểu mẫu thuế đã nghiệm thu. Đối chiếu bản in với chứng từ gốc trước khi ký |
 | Hóa đơn điện tử | Rà soát phiếu bán thành công theo chi nhánh, kiểm tra sơ bộ thông tin người mua và số dòng hàng | Chưa xác thực với nhà cung cấp, chưa ký, gửi, tra cứu, điều chỉnh hay thay thế |
 
@@ -63,3 +63,11 @@ Tài liệu tham khảo gồm [Viettel S-Invoice](https://solutions.viettel.vn/v
 ## 5. Giới hạn của bản demo
 
 Đề xuất định khoản theo công nợ, chưa tự suy ra thuế suất hoặc tách thanh toán. Đơn giá thẻ kho lúc trả có thể khác giá xuất ban đầu. Nhân viên cần kiểm tra độc lập. Kết chuyển tính trên phát sinh tháng và tập tài khoản đã hỗ trợ. Báo cáo tình hình tài chính nhóm theo đầu tài khoản, chưa ánh xạ thành bộ biểu mẫu nộp. Sổ hộ tách bán, mua, trả, thu và chi. Không sử dụng các bảng này thay hồ sơ khai thuế.
+
+## Quy trình kiểm tra cuối tháng
+
+1. Chọn đúng chi nhánh, năm và tháng. Kiểm tra số dư đầu năm trước lần khóa đầu tiên. Xử lý chứng từ chờ duyệt, đối chiếu bán hàng, mua hàng, trả hàng, kho, giá vốn và thuế.
+2. Hoàn tất bảng công và duyệt ghi nhận chi phí lương. Khoản chi lương thuộc tháng thanh toán. Duyệt khoản đã chi tại Nhân sự. Trang Kỳ kế toán kiểm tra chứng từ gốc và các dòng định khoản với dữ liệu lương đã duyệt.
+3. Mở Sổ tiền và chọn từng tài khoản chi tiết. Nhập mã biên bản cùng số dư kiểm kê cuối tháng cho quỹ. Với ngân hàng, chuẩn hóa tệp CSV UTF-8 theo tiêu đề date,reference,amount. Dùng ngày YYYY-MM-DD, mã chứng từ kế toán và số tiền nguyên có dấu, một dòng cho mỗi dòng phát sinh trên tài khoản. Bảo quản sao kê gốc tại đơn vị.
+4. Người lập có quyền tạo chứng từ. Người khác có quyền ghi sổ kiểm tra bản gốc và xác nhận. Hồ sơ mới thay thế hiệu lực hồ sơ trước. Nếu sổ thay đổi, đối chiếu lại. Bước đối chiếu quỹ và sao kê chỉ chặn khi có hồ sơ đã lập nhưng còn chờ hoặc lệch. Tài khoản chưa lập hồ sơ cần được kiểm tra riêng.
+5. Kiểm tra mục Kết chuyển của doanh nghiệp, xử lý tài khoản còn vướng, trình bút toán và nhờ người khác duyệt. Chỉ khóa khi không còn phát sinh cần kết chuyển. Sau khóa không thể sửa trong kỳ. Kiểm tra kỹ trước khi xác nhận.

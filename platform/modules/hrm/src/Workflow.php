@@ -64,12 +64,15 @@ final class Workflow
             $shift = $this->records('shift')->where('slot',$v['shift'] ?? '')->first();
             Payroll::check((bool)$shift, 'Cần chọn ca cho ngày làm việc.');
             $s = json_decode($shift->data,true);
-            $minute = static fn ($t) => (int)substr($t,0,2)*60 + (int)substr($t,3,2);
-            Payroll::check(!empty($v['start']) && !empty($v['end']) && $v['start'] < $v['end'], 'Kiểm tra giờ vào và ra trong ngày.');
-            $v['minutes'] = $minute($v['end']) - $minute($v['start']) - $v['break'];
-            Payroll::check($v['minutes']>0 && $v['minutes']+$v['overtime']<=1440, 'Kiểm tra giờ nghỉ và tăng ca.');
-            $v['late'] = max(0,$minute($v['start'])-$minute($s['start']));
-            $v['early'] = max(0,$minute($s['end'])-$minute($v['end']));
+            $v = Attendance::measure($v,$s) + $v;
+            foreach ([-1,1] as $offset) {
+                $date = date('Y-m-d',strtotime("$day $offset day"));
+                $row = $this->records('time')->where('slot',"$person->id-$date")->lockForUpdate()->first();
+                if ($row && ($other=json_decode($row->data,true))['type']==='work') {
+                    [$before,$after] = $offset<0 ? [$other,$v] : [$v,$other];
+                    Payroll::check(empty($before['overnight']) || $before['end']<=$after['start'], 'Trùng giờ với ca liền kề.');
+                }
+            }
         } else {
             Payroll::check(!$v['overtime'], 'Không cộng giờ tăng ca vào ngày nghỉ.');
             $v['shift'] = $v['start'] = $v['end'] = null;
@@ -94,7 +97,7 @@ final class Workflow
             Payroll::check($days !== null, "Chưa có công hoặc nghỉ phép cho $staff->code.");
             $people[$staff->id] = ['staff'=>(array)$staff, 'attendance'=>[
                 'days'=>$days->where('type','work')->count(), 'paid'=>$days->where('type','paid')->count(),
-                'unpaid'=>$days->where('type','unpaid')->count(), 'minutes'=>$days->sum('minutes'),
+                'night'=>$days->sum('night'), 'unpaid'=>$days->where('type','unpaid')->count(), 'minutes'=>$days->sum('minutes'),
                 'overtime'=>$days->sum('overtime'), 'late'=>$days->sum('late'),'early'=>$days->sum('early'),
             ]];
         }
@@ -169,6 +172,17 @@ final class Workflow
         DB::transaction(function () use ($action,$v,$actor) {
             DB::table('hr_runs')->insertOrIgnore(['branch_id'=>$this->branch,'ym'=>$this->ym,'status'=>'open','updated_at'=>now()]);
             $run = $this->run()->lockForUpdate()->firstOrFail();
+            if (in_array($action,['time','arrive','depart','schedule','import','device','lock','prepare','input','payment'])
+                && class_exists(VietnamLedger::class) && \Illuminate\Support\Facades\Schema::hasTable('vn_books')) {
+                $ym = $action==='payment' ? substr($v['date'],0,7) : $this->ym;
+                $ledger = app(VietnamLedger::class);
+                $book = $ledger->book($this->branch,(int)substr($ym,0,4));
+                if ($book && $book->regime!=='TT152') {
+                    $period = $ledger->period($book,(int)substr($ym,5))->lockForUpdate()->firstOrFail();
+                    Payroll::check(!$period->closed_at && !$ledger->entries($period->id)->where('source_key','closing:'.$period->id)->exists(),
+                        'Kỳ kế toán đã khóa hoặc đang kết chuyển.');
+                }
+            }
             $state = $run->status;
             $snap = json_decode($run->snapshot ?? '{}',true);
             $next = [];
@@ -176,11 +190,11 @@ final class Workflow
             $staff = $id ? $this->staff()->where('id',$id)->lockForUpdate()->firstOrFail() : null;
             unset($v['staff_id']);
             $allowed = match ($action) {
-                'staff','profile','history','shift','time','arrive','depart','import','schedule','lock' => ['open'],
+                'staff','profile','history','shift','time','arrive','depart','device','import','schedule','lock' => ['open'],
                 'contract','input','policy' => ['open','locked'],
                 'unlock','prepare' => ['locked'],
                 'reject','approve' => ['prepared'],
-                'payment' => ['approved'],
+                'bank','bank_approve','payment' => ['approved'],
                 'cancel_payment','confirm' => ['paying'],
                 default => [],
             };
@@ -228,25 +242,34 @@ final class Workflow
                     $day = now()->toDateString();
                     Payroll::check(substr($day,0,7)===$this->ym && $day >= $staff->joined && (!$staff->left_on || $day <= $staff->left_on), 'Chọn đúng tháng hiện tại và nhân viên đang làm việc.');
                     $slot = "$id-$day";
-                    Payroll::check(!$this->records('punch')->where('slot',$slot)->exists() && !$this->records('time')->where('slot',$slot)->exists(), 'Ngày này đã ghi nhận công hoặc giờ vào.');
+                    Payroll::check(!$this->records('punch')->where('staff_id',$id)->exists() && !$this->records('time')->where('slot',$slot)->exists(), 'Ngày này đã ghi nhận công hoặc giờ vào.');
                     $shift = $this->records('schedule')->where('slot',$slot)->first();
                     Payroll::check((bool)$shift, 'Cần phân ca hôm nay trước khi ghi giờ vào.');
                     $this->put('punch',$slot,$id,['day'=>$day,'start'=>now()->format('H:i'),'shift'=>json_decode($shift->data,true)['shift']],$actor);
                     break;
                 case 'depart':
-                    $day = now()->toDateString();
+                    $day = $this->records('punch')->where('staff_id',$id)->where('ym',$this->ym)->value('slot');
+                    $day = substr($day ?? '',-10);
                     Payroll::check(substr($day,0,7)===$this->ym,'Chọn đúng tháng hiện tại.');
                     $punch = $this->records('punch')->where('slot',"$id-$day")->lockForUpdate()->first();
                     Payroll::check((bool)$punch, 'Chưa có giờ vào hôm nay.');
-                    $this->workday($staff,json_decode($punch->data,true)+$v+['type'=>'work','end'=>now()->format('H:i')],$actor);
+                    $in = json_decode($punch->data,true);
+                    $elapsed = now()->timestamp-strtotime($day.' '.$in['start']);
+                    Payroll::check($elapsed>0 && $elapsed<86400, 'Ca phải ngắn hơn 24 giờ, vui lòng ghi bù.');
+                    $this->workday($staff,$in+$v+['type'=>'work','end'=>now()->format('H:i')],$actor);
                     break;
                 case 'time':
                     $this->workday($staff,$v,$actor);
                     break;
+                case 'device':
                 case 'import':
                     foreach ($v as $line) {
                         $person = $this->staff()->where('code',$line['code'])->first();
                         Payroll::check((bool)$person, 'Không tìm thấy mã nhân viên trong chi nhánh.');
+                        if ($action==='device') {
+                            Payroll::check(!$this->records('time')->where('slot',$person->id.'-'.$line['day'])->exists()
+                                && !$this->records('punch')->where('slot',$person->id.'-'.$line['day'])->exists(), 'Ngày đã có công hoặc giờ vào.');
+                        }
                         unset($line['code']);
                         $this->workday($person,$line,$actor);
                     }
@@ -286,9 +309,29 @@ final class Workflow
                         }
                     }
                     Payroll::check($run->prepared_by!=$actor, 'Cần người khác duyệt lương.');
+                    Payroll::check(!collect($snap['people'])->contains(fn ($p)=>!empty($p['attendance']['night']) && !isset($p['amounts']['night_pay'])), 'Cần tính lại lương ca đêm.');
                     $next = ['status'=>'approved','approved_by'=>$actor,'accrual_id'=>$this->journal($snap,$run->prepared_by,$actor)];
                     break;
+                case 'bank':
+                    Payroll::check(isset($snap['people'][$id]), 'Nhân viên ngoài bảng lương.');
+                    $this->put('bank',"$id-$this->ym",$id,[
+                        'encrypted'=>\Illuminate\Support\Facades\Crypt::encryptString(json_encode($v,JSON_THROW_ON_ERROR)),
+                    ],$actor);
+                    break;
+                case 'bank_approve':
+                    $row = $this->records('bank')->where('slot',"$id-$this->ym")->lockForUpdate()->firstOrFail();
+                    $data = json_decode($row->data,true);
+                    Payroll::check($row->actor!=$actor, 'Cần người khác duyệt tài khoản.');
+                    Payroll::check(!isset($data['approved']) && hash_equals(hash('sha256',$data['encrypted']),$v['version']), 'Dữ liệu đã thay đổi. Tải lại trang.');
+                    $this->records('bank')->where('slot',$row->slot)->update(['data'=>json_encode($data+['approved'=>$actor]),'updated_at'=>now()]);
+                    break;
                 case 'payment':
+                    if (!empty($v['result']) || ($v['account']==='112' && $this->month('bank')->isNotEmpty())) {
+                        Payroll::check($v['account']==='112' && !empty($v['result']), 'Cần tệp kết quả cho lô chuyển khoản.');
+                        Settlement::verify(Settlement::batch($this,$snap),$v['result']->getRealPath());
+                        $v['result_hash'] = hash_file('sha256',$v['result']->getRealPath());
+                    }
+                    unset($v['result']);
                     Payroll::check($v['date'] >= date('Y-m-t',strtotime($this->ym.'-01')) && $v['date'] <= now()->toDateString(),
                         'Ngày chi phải từ ngày ghi nhận lương đến hôm nay. Khoản chi sớm hơn cần theo dõi tạm ứng.');
                     Payroll::lines($snap['people'],$v['account']);

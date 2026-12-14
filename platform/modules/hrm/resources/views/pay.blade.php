@@ -1,5 +1,5 @@
 @php
-    $sum=fn($key)=>array_sum(array_map(fn($p)=>$p['amounts'][$key],$people));
+    $sum=fn($key)=>array_sum(array_map(fn($p)=>($p['amounts'][$key]??0),$people));
     $canExport=in_array($state,['approved','paying','paid'])&&auth()->user()->can('hrm.export');
     $export=fn($id=null)=>route('hrm.export',['ym'=>$ym,'branch'=>$branch,'staff'=>$id]);
 @endphp
@@ -26,15 +26,18 @@
     @elseif($state==='approved')
         @can('hrm.pay')
         <p>Ghi nhận khi đã trả đủ lương từ cuối tháng trở đi. Chứng từ ghi vào kỳ của ngày chi. Không gửi lệnh chuyển tiền đến ngân hàng.</p>
-        <form class="hr-actions" method="post" action="{{ route('hrm.save') }}">
+        @include('modules/hrm::bank')
+        <form class="hr-actions" enctype="multipart/form-data" method="post" action="{{ route('hrm.save') }}">
             @include('modules/hrm::context')
             <label>Nguồn chi<select class="form-select" name="account"><option value="112">112 · Ngân hàng</option><option value="111">111 · Tiền mặt</option></select></label>
             <label>Ngày chi<input type="date" class="form-control" name="date" required></label>
             <label>Mã giao dịch<input class="form-control" name="reference" required></label>
+            <label>Kết quả lô chuyển khoản CSV<input type="file" name="result" class="form-control" accept=".csv"></label>
             <button class="btn btn-primary" name="action" value="payment">Trình xác nhận chi</button>
         </form>
         @endcan
     @else
+        @if(!empty($payment['result_hash']))<p>Đã đối chiếu đủ giao dịch theo tệp CSV.</p>@endif
         <p>Giao dịch {{ $payment['reference'] }} · {{ $payment['date'] }} · TK {{ $payment['account'] }} · {{ $money($sum('net')) }} ₫</p>
         @if($state==='paying')
             @can('hrm.pay')
@@ -65,7 +68,7 @@
 @endif
 @php
     $cols=$page==='insurance'?$payroll::LABELS+['taxable'=>'Tính thuế','tax'=>'Thuế TNCN']:
-        ['days'=>'Công','paid'=>'Nghỉ có lương','minutes'=>'Phút làm','overtime'=>'Tăng ca (phút)']+$payroll::FIELDS+$payroll::INPUTS;
+        ['days'=>'Công','paid'=>'Nghỉ có lương','night'=>'Phút đêm','minutes'=>'Phút làm','overtime'=>'Tăng ca (phút)']+$payroll::FIELDS+$payroll::INPUTS;
 @endphp
 <div class="card">
     <div class="card-header"><h3 class="card-title">Chi tiết {{ count($people) }} nhân viên · VND</h3>
@@ -76,7 +79,7 @@
         <tbody>@foreach($people as $id=>$p)
             <tr><td>{{ $p['staff']['name'] }} @if($canExport)<a href="{{ $export($id) }}" target="_blank" rel="noopener">Phiếu PDF</a>@endif</td>
             <td>{{ $p['contract']['expense'] }}</td>
-            @foreach($cols as $key=>$title)<td class="text-end">{{ $money($p['amounts'][$key]) }}</td>@endforeach</tr>
+            @foreach($cols as $key=>$title)<td class="text-end">{{ $money(($p['amounts'][$key]??0)) }}</td>@endforeach</tr>
         @endforeach</tbody>
         <tfoot><tr><th colspan="2">Tổng</th>@foreach($cols as $key=>$title)<th class="text-end">{{ $money($sum($key)) }}</th>@endforeach</tr></tfoot></table>
     </div>
@@ -85,7 +88,8 @@
     <p class="text-secondary">Chưa có bảng lương đã tính cho kỳ {{ $ym }}.</p>
 @endif
 @if($page==='insurance')
-<div class="card"><div class="card-header">Lũy kế các tháng đã duyệt đến {{ $ym }} · Dùng đối chiếu trước quyết toán</div>
+<div class="card"><div class="card-header">Lũy kế theo tháng thực chi đến {{ $ym }} · Ước tính nội bộ
+@can('hrm.export')<a class="btn ms-auto" href="{{ route('hrm.export',['branch'=>$branch,'ym'=>$ym,'report'=>'annual']) }}">Excel đối chiếu</a>@endcan</div>
 <div class="table-responsive"><table class="table"><thead><tr><th>Nhân viên</th><th>Số tháng</th><th>Thu nhập</th><th>BH cá nhân</th><th>BH và công đoàn DN</th><th>Thuế đã tính</th><th>Tổng cơ sở tính thuế tháng</th><th>Cơ sở lũy kế</th><th>Thuế ước tính đủ năm</th><th>Chênh lệch</th></tr></thead>
 <tbody>@foreach($yearly as $id=>$totals)<tr><td>{{ $staff[$id]->name }}</td>@foreach($totals as $n)<td>{{ $money($n) }}</td>@endforeach @if($totals['months']!==12)<td colspan="2">Chưa đủ 12 tháng</td>@endif</tr>@endforeach</tbody></table></div></div>
 @endif

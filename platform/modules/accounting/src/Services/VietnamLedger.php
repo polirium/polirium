@@ -63,6 +63,61 @@ final class VietnamLedger
         }
     }
 
+    public function payrollIssue(object $book, int $month): ?string
+    {
+        if ($book->regime==='TT152' || !Schema::hasTable('hr_runs')) {
+            return null;
+        }
+        $ym = sprintf('%04d-%02d',$book->year,$month);
+        $period = $this->period($book,$month)->value('id');
+        $runs = DB::table('hr_runs')->where('branch_id',$book->branch_id)
+            ->where(fn ($q)=>$q->where('ym',$ym)->orWhereIn('status',['paying','paid']))->orderBy('id')->lazy();
+        foreach ($runs as $run) {
+            $snap = json_decode($run->snapshot ?? '{}',true);
+            if ($run->ym===$ym && in_array($run->status,['locked','prepared'])) {
+                return 'Công đã duyệt nhưng lương chưa ghi sổ.';
+            }
+            if ($run->ym===$ym && $run->status==='open' && DB::table('hr_records')
+                ->where(['branch_id'=>$book->branch_id,'ym'=>$ym])->whereIn('kind',['time','punch','input','schedule'])->exists()) {
+                return 'Còn bảng công chưa duyệt.';
+            }
+            $checks = [];
+            if ($run->ym===$ym && in_array($run->status,['approved','paying','paid'])) {
+                $checks[] = [$run->accrual_id,date('Y-m-t',strtotime($ym.'-01')),null];
+            }
+            if (substr($snap['payment']['date'] ?? '',0,7)===$ym) {
+                if ($run->status!=='paid') {
+                    return 'Còn khoản chi lương chưa xác nhận.';
+                }
+                $checks[] = [$run->payment_id,$snap['payment']['date'],$snap['payment']['account']];
+            }
+            foreach ($checks as [$id,$date,$account]) {
+                $entries = $this->entries($period)->where('id',$id)->where('date',$date)->whereNotNull('posted_at')->whereNull('discarded_at');
+                if (!$entries->exists() || DB::table('vn_entries')->where('reversal_of',$id)->whereNull('discarded_at')->exists()) {
+                    return 'Chứng từ lương thiếu, sai kỳ hoặc có bút toán đảo.';
+                }
+                if (class_exists(\Polirium\Modules\Hrm\Payroll::class)) {
+                    $expected = \Polirium\Modules\Hrm\Payroll::lines($snap['people'],$account,$book->regime);
+                    $actual = $this->lines($entries)->get()->map(fn ($l)=>(array)$l)->all();
+                    $keys = fn ($items)=>collect($items)->map(fn ($l)=>implode('|',[$l['debit'],$l['credit'],$l['amount']]))->sort()->values()->all();
+                    if ($keys($expected)!==$keys($actual)) {
+                        return 'Định khoản hoặc số tiền không khớp bảng lương.';
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function protectPayroll(int $id): void
+    {
+        if (Schema::hasTable('hr_runs')) {
+            $this->check(!DB::table('hr_runs')->where('accrual_id',$id)->orWhere('payment_id',$id)->exists(),
+                'Chứng từ liên kết bảng lương. Lập chứng từ điều chỉnh riêng để bảo toàn đối chiếu.');
+        }
+    }
+
     // All writes for a month use the same lock, including period close.
     public function change(object $book, int $month, int $actor, string $action, array $data): void
     {
@@ -72,6 +127,18 @@ final class VietnamLedger
             }
             $period = $this->period($book, $month)->lockForUpdate()->firstOrFail();
             $this->check(! $period->closed_at, 'Tháng này đã khóa sổ.');
+            if (in_array($action,['reconcile','accept_cash'])) {
+                (new CashReview($this))->change($book,$period,$actor,$data);
+
+                return;
+            }
+            if (in_array($action,['close','closing'])) {
+                $issue = $this->payrollIssue($book,$month);
+                if (!$issue && Schema::hasTable('vn_cash_reviews')) {
+                    $issue = (new CashReview($this))->issue($book,$period);
+                }
+                $this->check(!$issue,$issue ?? '');
+            }
             $entries = $this->entries($period->id);
             if ($action === 'close') {
                 $this->check(! DB::table('vn_openings')->where('book_id', $book->id)->where('status', 'pending')->exists(), 'Còn số dư đầu năm chờ duyệt.');
@@ -79,9 +146,9 @@ final class VietnamLedger
                 $this->check($this->differences($book, $period)?->doesntExist() ?? false, 'Cần đối chiếu hóa đơn bán hàng trước khi khóa.');
                 $this->check($this->differences($book, $period, true)?->doesntExist() ?? true, 'Cần đối chiếu nhập hàng trước khi khóa.');
                 (new JournalAutomation($this))->assertCurrent($book, $period);
-                if ($this->entries($period->id)->where('source_key', 'closing:' . $period->id)->exists()) {
+                if ($book->regime!=='TT152') {
                     $plan = (new BookStatements($this))->closing($book, $period);
-                    $this->check(! $plan['lines'] && ! $plan['blocked'], 'Phát sinh sau kết chuyển. Cần đảo và kết chuyển lại.');
+                    $this->check(! $plan['lines'] && ! $plan['blocked'], 'Còn phát sinh chưa kết chuyển hoặc tài khoản cần xử lý. Kiểm tra mục Kết chuyển trước khi khóa.');
                 }
                 $this->period($book, $month)->update(['closed_at' => now(), 'closed_by' => $actor]);
 
@@ -111,6 +178,7 @@ final class VietnamLedger
                         ->whereIn('period_id', DB::table('vn_periods')->select('id')->where('book_id', $book->id))
                         ->whereNotNull('posted_at')->whereNull('reversal_of')
                         ->where('id', $data['entry'])->lockForUpdate()->firstOrFail();
+                    $this->protectPayroll($original->id);
                     $this->check($original->date <= $row['date'], 'Ngày điều chỉnh phải từ ngày chứng từ gốc.');
                     $row['partner'] = $original->partner;
                     foreach (DB::table('vn_entry_lines')->where('entry_id', $original->id)->get() as $item) {
@@ -170,11 +238,17 @@ final class VietnamLedger
             }
             $this->check($action === 'post' && $entry->created_by != $actor, 'Cần người khác duyệt ghi sổ.');
             if ($entry->reversal_of) {
+                $this->protectPayroll($entry->reversal_of);
                 DB::table('vn_entries')->where('id', $entry->reversal_of)
                     ->where('period_id', $period->id)->update(['source_key' => null, 'active_purchase_id' => null, 'active_sale_id' => null]);
             }
             if ($entry->source_key) {
                 if ($entry->kind === 'closing') {
+                    $issue = $this->payrollIssue($book,$month);
+                    if (!$issue && Schema::hasTable('vn_cash_reviews')) {
+                        $issue = (new CashReview($this))->issue($book,$period);
+                    }
+                    $this->check(!$issue,$issue ?? '');
                     (new BookStatements($this))->checkClosing($book, $period, $entry->source_hash);
                 } else {
                     (new JournalAutomation($this))->verify($book, $period, $entry);

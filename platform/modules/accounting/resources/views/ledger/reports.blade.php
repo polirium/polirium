@@ -13,6 +13,26 @@
             @endforeach
         </div>
         <h2>Kiểm tra trước khi khóa tháng {{ $month }}</h2>
+        @php $payrollIssue=app(\Polirium\Modules\Accounting\Services\VietnamLedger::class)->payrollIssue($book,$month); @endphp
+        @if($book->regime!=='TT152' && \Illuminate\Support\Facades\Schema::hasTable('hr_runs'))
+            <div class="task {{ $payrollIssue?'negative':'' }}">Đối chiếu công và lương
+                <strong>{{ $payrollIssue ?? 'Không có vướng mắc' }}</strong>
+                @if(Route::has('hrm.pay') && auth()->user()->can('hrm.salary'))
+                    <a href="{{ route('hrm.pay',['ym'=>sprintf('%04d-%02d',$year,$month)]) }}">Bảng lương</a>
+                @endif
+            </div>
+        @endif
+        @php $cashIssue=app(\Polirium\Modules\Accounting\Services\CashReview::class)->issue($book,$period); @endphp
+        @if($book->regime!=='TT152')
+            <a class="task {{ $cashIssue?'negative':'' }}" href="{{ $url('cash') }}">Kiểm kê quỹ và sao kê<strong>{{ $cashIssue ?? 'Xem đối chiếu từng tài khoản' }}</strong></a>
+        @endif
+        @php
+            $closingPlan=$book->regime==='TT152' ? [] : app(\Polirium\Modules\Accounting\Services\BookStatements::class)->closing($book,$period);
+            $needsClosing=!empty($closingPlan['lines']) || !empty($closingPlan['blocked']);
+        @endphp
+        @if($closingPlan)
+            <a class="task {{ $needsClosing?'negative':'' }}" href="{{ $url('closing') }}">Kết chuyển doanh thu và chi phí<strong>{{ $needsClosing?'Còn phát sinh cần xử lý':'Đã cân đối' }}</strong></a>
+        @endif
         @if($openingPending)
             <a class="task negative" href="{{ $url('balance') }}">Số dư đầu năm đang chờ duyệt</a>
         @elseif(!$openingApproved && $book->regime!=='TT152')
@@ -27,7 +47,7 @@
                     @csrf
                     <input type="hidden" name="branch" value="{{ $branch }}"><input type="hidden" name="ym" value="{{ $ym }}">
                     <label class="notice d-block"><input type="checkbox" name="confirm" required> Tôi đã kiểm tra số dư, hàng tồn và thuế. Khóa vĩnh viễn sổ tháng này vẫn cho phép thay đổi chứng từ nguồn.</label>
-                    <button class="vbtn primary" name="action" value="close" @disabled($openingPending || $pending || $counts['total'] || $counts['sale']===null)>Khóa tháng {{ $month }}</button>
+                    <button class="vbtn primary" name="action" value="close" @disabled($needsClosing || $cashIssue || $payrollIssue || $openingPending || $pending || $counts['total'] || $counts['sale']===null)>Khóa tháng {{ $month }}</button>
                 </form>
             @endcan
         @endif
@@ -59,6 +79,13 @@
                     <a href="{{ $url('accounts') }}">Tất cả tài khoản</a>
                 @endif
             </div>
+            @if($tab==='cash' && $book->regime!=='TT152' && \Illuminate\Support\Facades\Schema::hasTable('vn_cash_reviews'))
+                @if($account && isset($balances[$account]))
+                    @include('modules/accounting::ledger.cash-review')
+                @else
+                    <div class="pad muted">Chọn tài khoản 111 để kiểm kê quỹ hoặc 112 để đối chiếu sao kê.</div>
+                @endif
+            @endif
             <div class="line pad"><span>Đầu kỳ <b>{{ $money($opening) }}</b></span><span>Cuối kỳ <b>{{ $money($running) }}</b></span></div>
             <div class="scroll"><table class="vn-table">
                 <thead><tr><th>Ngày</th><th>Chứng từ</th><th>Diễn giải</th><th class="num">{{ $tab==='cash'?'Vào':'Nợ' }}</th><th class="num">{{ $tab==='cash'?'Ra':'Có' }}</th><th class="num">Số dư</th></tr></thead>

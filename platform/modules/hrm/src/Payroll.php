@@ -22,7 +22,7 @@ final class Payroll
         'leave_pay'=>'Tiền nghỉ hưởng lương ngoài công đã tính',
     ];
     public const FIELDS = [
-        'base'=>'Lương công', 'allowance'=>'Phụ cấp', 'commission'=>'Hoa hồng', 'gross'=>'Tổng thu nhập',
+        'base'=>'Lương công', 'night_pay'=>'Phụ trội ca đêm', 'allowance'=>'Phụ cấp', 'commission'=>'Hoa hồng', 'gross'=>'Tổng thu nhập',
         'employee'=>'BH người lao động', 'taxable'=>'Thu nhập tính thuế', 'tax'=>'Thuế TNCN',
         'employer'=>'BH và công đoàn doanh nghiệp', 'cost'=>'Chi phí', 'net'=>'Còn trả',
     ];
@@ -68,7 +68,20 @@ final class Payroll
             'piece' => self::portion($c['rate'], $input['units'], 1),
         };
         $commission = self::portion($input['sales'], $c['commission']);
-        $gross = $base + $c['allowance'] + $commission + $input['kpi'] + $input['bonus'] + $input['extra'] + $input['leave_pay'];
+        $hour = ($input['night_rate'] ?? 0) ?: ($c['mode']==='hour' ? $c['rate'] : 0);
+        $night = $a['night'] ?? 0;
+        self::check(!$night || $hour>0, 'Nhập đơn giá giờ thường để tính phụ trội ca đêm.');
+        $night_pay = self::portion($hour, $night * ($policy['night_percent'] ?? 30), 6000);
+        $coverage = $input['coverage'] ?? 'auto';
+        self::check(($a['unpaid'] ?? 0)<14 || $coverage!=='auto', 'Nghỉ không lương từ 14 ngày. Cần rà soát căn cứ bảo hiểm.');
+        self::check($coverage==='auto' || trim($input['reason'] ?? '')!=='', 'Ghi rõ lý do áp dụng bảo hiểm.');
+        if ($coverage==='adjust') {
+            foreach (['social_base','health_base','job_base'] as $field) {
+                self::check(isset($input[$field]), 'Nhập đủ ba căn cứ bảo hiểm điều chỉnh.');
+                $c[$field] = $input[$field];
+            }
+        }
+        $gross = $night_pay + $base + $c['allowance'] + $commission + $input['kpi'] + $input['bonus'] + $input['extra'] + $input['leave_pay'];
         self::check($input['exempt'] <= $gross, 'Phần miễn thuế vượt tổng thu nhập.');
         self::check(! $a['overtime'] || $input['extra'] > 0, 'Cần nhập tiền tăng ca đã duyệt.');
         self::check($c['mode'] !== 'month' || ! $input['leave_pay'], 'Lương tháng đã tính công nghỉ hưởng lương.');
@@ -90,7 +103,7 @@ final class Payroll
         self::check($net >= 0, 'Thực nhận âm. Kiểm tra bảo hiểm, tạm ứng và công.');
         $cost = $gross + $employer;
 
-        return compact('base','commission','gross','employee','taxable','tax','net','employer','cost')
+        return compact('base','night_pay','commission','gross','employee','taxable','tax','net','employer','cost')
             + ['allowance'=>$c['allowance']] + $parts + $input + $a;
     }
 

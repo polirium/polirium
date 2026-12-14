@@ -1,12 +1,13 @@
 @php($canWrite=in_array($page,['shifts','time']) || auth()->user()->can('hrm.manage'))
-@if($page==='time' && !$locked && $ym===now()->format('Y-m'))
+@if($page==='time' && !$locked && ($ym===now()->format('Y-m') || $punches->isNotEmpty()))
     <div class="card card-body">
         <h3>Ghi giờ tại ca · {{ now()->format('d/m/Y') }}</h3>
         <form class="row g-2 align-items-end" method="post" action="{{ route('hrm.save') }}">
             @include('modules/hrm::context')
             {!! $selectStaff()->render() !!}
             <label class="col-md-2">Nghỉ (phút)<input name="break" class="form-control" type="number" value="0" min="0"></label>
-            <label class="col-md-2">Tăng ca (phút)<input name="overtime" class="form-control" type="number" value="0" min="0"></label>
+            <label class="col-md-3">Trong đó nghỉ đêm (phút)<input name="night_break" class="form-control" type="number" min="0"></label>
+                <label class="col-md-2">Tăng ca (phút)<input name="overtime" class="form-control" type="number" value="0" min="0"></label>
             <div class="col-md-5 hr-actions"><button name="action" value="arrive" class="btn btn-primary">Ghi giờ vào</button>
             <button name="action" value="depart" class="btn">Ghi giờ ra</button></div>
         </form>
@@ -42,8 +43,9 @@
             <label class="col-md-3">Giờ ra<input class="form-control" type="time" name="end" value="17:00"></label>
             @if($page==='time')
                 <label class="col-md-3">Nghỉ giữa ca (phút)<input type="number" class="form-control" name="break" value="60" min="0"></label>
+                <label class="col-md-3">Trong đó nghỉ đêm (phút)<input name="night_break" class="form-control" type="number" min="0"></label>
                 <label class="col-md-3">Tăng ca riêng (phút)<input type="number" class="form-control" name="overtime" value="0" min="0"></label>
-                <div class="text-secondary">Giờ vào, ra chỉ tính ca chính trong ngày. Ghi lại cùng ngày sẽ thay công cũ. Chọn nghỉ hưởng lương cho ngày lễ được trả công.</div>
+                <div class="text-secondary">Ca qua đêm ghi theo ngày vào, giờ ra nhỏ hơn giờ vào. Khai phần nghỉ từ 22h đến 6h trong tổng phút nghỉ. Tăng ca tính riêng. Ghi lại cùng ngày sẽ thay công cũ. Chọn nghỉ hưởng lương cho ngày lễ được trả công.</div>
             @endif
         @endif
     </div>
@@ -59,6 +61,17 @@
     <button name="action" value="schedule" class="btn align-self-start">Phân ca các ngày đã chọn</button>
 </form>
 @elseif($page==='time')
+<details class="card card-body"><summary>Nhập giờ vào và ra từ máy chấm công</summary>
+    <form method="post" enctype="multipart/form-data" action="{{ route('hrm.save') }}">
+        @include('modules/hrm::context')
+        <p class="mt-3">CSV UTF-8, tối đa 1.000 cặp. Dùng mã nhân viên và tên ca đã tạo. Ba cột cuối ghi phút nghỉ, phần nghỉ ban đêm và tăng ca trên dòng OUT. Không ghi đè công cũ.</p>
+        <pre>code,timestamp,event,shift,break,night_break,overtime
+NV01,{{ $ym }}-01 21:00,IN,Ca tối,,,
+NV01,{{ $ym }}-02 06:00,OUT,Ca tối,60,60,0</pre>
+        <input class="form-control mb-2" type="file" name="device_csv" accept=".csv" required>
+        <button class="btn btn-primary" name="action" value="device">Kiểm tra và nhập công</button>
+    </form>
+</details>
 <details class="card card-body"><summary>Dán bảng công từ Excel</summary>
     <form method="post" action="{{ route('hrm.save') }}">
         @include('modules/hrm::context')
@@ -99,8 +112,8 @@
 <thead><tr><th>Ngày</th><th>Nhân viên</th><th>Loại</th><th>Nội dung</th></tr></thead>
 <tbody>@foreach($history as $h)<tr><td>{{ $h['day'] }}</td><td>{{ $staff[$h['staff_id']]->name }}</td><td>{{ $eventsLabel[$h['event']] }}</td><td>{{ $h['previous']??'' }} {{ $h['note'] }}</td></tr>@endforeach</tbody>
 @else
-<thead><tr><th>Ngày</th><th>Nhân viên</th><th>Ca</th>@if($page==='time')<th>Loại</th><th>Vào – ra</th><th>Phút làm</th><th>Muộn / sớm</th><th>Tăng ca</th>@endif</tr></thead>
+<thead><tr><th>Ngày</th><th>Nhân viên</th><th>Ca</th>@if($page==='time')<th>Loại</th><th>Vào – ra</th><th>Phút làm</th><th>Phút đêm</th><th>Muộn / sớm</th><th>Tăng ca</th>@endif</tr></thead>
 <tbody>@foreach($days as $d)<tr><td>{{ $d['day'] }}</td><td>{{ $staff[$d['staff_id']]->name }}</td><td>{{ $d['shift']??'—' }}</td>
-@if($page==='time')<td>{{ $types[$d['type']] }}</td><td>{{ $d['start'] }} – {{ $d['end'] }}</td><td>{{ $d['minutes'] }}</td><td>{{ $d['late'] }} / {{ $d['early'] }}</td><td>{{ $d['overtime'] }}</td>@endif</tr>@endforeach</tbody>
+@if($page==='time')<td>{{ $types[$d['type']] }}</td><td>{{ $d['start'] }} – {{ $d['end'] }} {{ !empty($d['overnight'])?'+1':'' }}</td><td>{{ $d['minutes'] }}</td><td>{{ $d['night']??0 }}</td><td>{{ $d['late'] }} / {{ $d['early'] }}</td><td>{{ $d['overtime'] }}</td>@endif</tr>@endforeach</tbody>
 @endif
 </table></div></div>

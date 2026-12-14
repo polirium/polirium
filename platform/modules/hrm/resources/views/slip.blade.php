@@ -8,7 +8,7 @@ td{padding:4pt 7pt;border-bottom:1px solid #ccd5de}.number{text-align:right}.tot
 <table>
 @foreach($fields as $key=>$label)
 @if(!in_array($key,['company_social','company_health','company_job','union','employer','cost','net']))
-<tr class="{{ in_array($key,['gross','employee','tax'])?'total':'' }}"><td>{{ $label }}</td><td class="number">{{ number_format($p['amounts'][$key],0,',','.') }}</td></tr>
+<tr class="{{ in_array($key,['gross','employee','tax'])?'total':'' }}"><td>{{ $label }}</td><td class="number">{{ number_format($p['amounts'][$key]??0,0,',','.') }}</td></tr>
 @endif
 @endforeach
 <tr class="total"><td>Thực nhận sau ứng (VND)</td><td class="number">{{ number_format($p['amounts']['net'],0,',','.') }}</td></tr>

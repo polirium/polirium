@@ -62,31 +62,9 @@ final class HrmController
                 ->whereIn('action',['lock','prepare','approve','payment','confirm','reject','unlock','cancel_payment'])->orderByDesc('id')->get();
             $data['entries'] = $run?->accrual_id ? DB::table('vn_entries')->whereIn('id',[$run->accrual_id,$run->payment_id])->pluck('date','reference') : [];
             if ($page==='insurance') {
-                $yearly = [];
-                foreach (DB::table('hr_runs')->where('branch_id',$branch)->whereBetween('ym',[substr($ym,0,4).'-01',$ym])
-                    ->whereIn('status',['approved','paying','paid'])->get() as $past) {
-                    $pastSnap = json_decode($past->snapshot,true);
-                    foreach ($pastSnap['people'] as $id=>$person) {
-                        $yearly[$id] ??= ['months'=>0,'gross'=>0,'employee'=>0,'employer'=>0,'tax'=>0,'taxable'=>0,'annual_basis'=>0];
-                        $yearly[$id]['months']++;
-                        $v = $person['amounts'];
-                        $yearly[$id]['annual_basis'] += $v['gross'] - $v['exempt'] - $v['employee']
-                            - $pastSnap['policy']['personal'] - $pastSnap['policy']['dependent'] * $person['contract']['children'];
-                        foreach (['gross','employee','employer','tax','taxable'] as $key) {
-                            $yearly[$id][$key] += $person['amounts'][$key];
-                        }
-                    }
-                }
-                foreach ($yearly as &$totals) {
-                    $totals['annual_basis'] = max(0,$totals['annual_basis']);
-                    if ($totals['months'] === 12) {
-                        $totals['annual_tax'] = Payroll::tax($totals['annual_basis'],12);
-                        $totals['difference'] = $totals['annual_tax'] - $totals['tax'];
-                    }
-                }
-                unset($totals);
-                $data['yearly'] = $yearly;
+                $data['yearly'] = Settlement::annual($w);
             }
+            $data['banks'] = $page==='pay' && Gate::allows('hrm.pay') ? Settlement::banks($w) : [];
         }
 
         return response()->view('modules/hrm::index',$data)->header('Cache-Control','private, no-store');
@@ -100,7 +78,7 @@ final class HrmController
         [$target,$permissions] = match ($action) {
             'staff','profile' => ['people',['view','manage']],
             'history' => ['history',['view','manage']],
-            'time','import','arrive','depart' => ['time',['time']],
+            'time','device','import','arrive','depart' => ['time',['time']],
             'shift','schedule' => ['shifts',['time']],
             'contract' => ['contracts',['salary','prepare']],
             'policy' => ['policy',['salary','prepare']],
@@ -108,7 +86,8 @@ final class HrmController
             'lock','unlock' => ['time',['time','lock']],
             'prepare' => ['pay',['salary','prepare']],
             'approve','reject' => ['pay',['salary','approve']],
-            'payment','cancel_payment' => ['pay',['salary','pay']],
+            'bank_approve' => ['pay',['salary','pay','approve']],
+            'bank','payment','cancel_payment' => ['pay',['salary','pay']],
             'confirm' => ['pay',['salary','approve','pay']],
             default => abort(404),
         };
@@ -141,19 +120,36 @@ final class HrmController
                 'until'=>'nullable|date_format:Y-m-d','social_base'=>$money,'health_base'=>$money,'job_base'=>$money,
                 'children'=>'required|integer|between:0,30','expense'=>['required','regex:/^[16][0-9]{2,15}$/D'],
                 'dependents'=>'nullable|string|max:500','appendix'=>'nullable|string|max:500'],
-            'shift'=>['shift'=>'required|string|max:40','start'=>'required|date_format:H:i','end'=>'required|date_format:H:i|after:start'],
+            'shift'=>['shift'=>'required|string|max:40','start'=>'required|date_format:H:i','end'=>'required|date_format:H:i|different:start'],
             'schedule'=>$staff+['days'=>'required|array|max:31','days.*'=>'integer|between:1,31|distinct','shift'=>'required|string|max:40'],
             'arrive'=>$staff,
-            'depart'=>$staff+['break'=>'required|integer|min:0|max:720','overtime'=>'required|integer|min:0|max:720'],
-            'time'=>$staff+$time,
+            'device'=>['device_csv'=>'required|file|max:2048'],
+            'depart'=>$staff+['night_break'=>'nullable|integer|between:0,720']+['break'=>'required|integer|min:0|max:720','overtime'=>'required|integer|min:0|max:720'],
+            'time'=>$staff+$time+['night_break'=>'nullable|integer|between:0,720'],
             'import'=>['sheet'=>'required|string|max:250000'],
-            'policy'=>['personal'=>$money,'dependent'=>$money,'days'=>'required|integer|between:1,31']
+            'policy'=>['night_percent'=>'sometimes|integer|between:30,500','personal'=>$money,'dependent'=>$money,'days'=>'required|integer|between:1,31']
                 +array_fill_keys(array_keys(Payroll::RATES),'required|integer|between:0,10000'),
-            'input'=>$staff+array_fill_keys(array_keys(Payroll::INPUTS),$money)+['manual_sales'=>'sometimes|accepted'],
-            'payment'=>['account'=>'required|in:111,112','date'=>'required|date_format:Y-m-d','reference'=>'required|string|max:80'],
+            'input'=>$staff+array_fill_keys(array_keys(Payroll::INPUTS),$money)+[
+                'manual_sales'=>'sometimes|accepted','night_rate'=>'nullable|integer|between:0,999999999',
+                'coverage'=>'sometimes|in:auto,keep,adjust','reason'=>'nullable|string|max:300',
+            ]+array_fill_keys(['social_base','health_base','job_base'],'required_if:coverage,adjust|nullable|integer|between:0,999999999999'),
+            'bank'=>$staff+['bank'=>'required|string|max:80','number'=>['required','string','regex:/^[0-9]{5,30}$/D'],'holder'=>'required|string|max:120'],
+            'bank_approve'=>$staff+['version'=>'required|string|size:64','confirm'=>'accepted'],
+            'payment'=>['result'=>'nullable|file|max:2048','account'=>'required|in:111,112','date'=>'required|date_format:Y-m-d','reference'=>'required|string|max:80'],
             default=>['confirm'=>'accepted'],
         };
-        $v = $request->validate($rules);
+        if ($action==='bank') {
+            $validator = validator($request->all(),$rules);
+            if ($validator->fails()) {
+                return back()->withErrors($validator);
+            }
+            $v = $validator->validated();
+        } else {
+            $v = $request->validate($rules);
+        }
+        if ($action==='device') {
+            $v = Attendance::csv($v['device_csv']->getRealPath());
+        }
         if ($action==='history') {
             Payroll::check(substr($v['day'],0,7)===$w->ym,'Ngày biến động ngoài tháng.');
         }
@@ -183,8 +179,23 @@ final class HrmController
     {
         $w = $this->scope($request);
         $request->validate(['branch'=>'required|integer','ym'=>'required','staff'=>'nullable|integer|min:1']);
+        if ($request->input('report')==='annual') {
+            $staff = $w->staff()->get()->keyBy('id');
+            $rows = [];
+            foreach (Settlement::annual($w) as $id=>$values) {
+                $rows[] = [$staff[$id]->code,$staff[$id]->name,...array_values($values)];
+            }
+
+            return Settlement::workbook(['Mã','Họ tên','Tháng chi','Thu nhập','BH cá nhân','BH và KPCĐ DN','TNCN đã tính','Cơ sở tháng','Cơ sở lũy kế','Thuế ước tính','Chênh lệch'],$rows,'doi-chieu-'.$w->ym);
+        }
         $run = $w->run()->whereIn('status',['approved','paying','paid'])->firstOrFail();
         $snapshot = json_decode($run->snapshot,true);
+        if ($request->input('report')==='bank') {
+            Gate::authorize('hrm.pay');
+            abort_unless($run->status==='approved',409);
+
+            return Settlement::workbook(['Mã','Ngân hàng','Số tài khoản','Chủ tài khoản','Số tiền','Nội dung','reference'],Settlement::batch($w,$snapshot),'chuyen-khoan-'.$w->ym);
+        }
         $fields = Payroll::INPUTS + Payroll::FIELDS + Payroll::LABELS;
         if ($request->filled('staff')) {
             $p = $snapshot['people'][$request->integer('staff')] ?? abort(404);
@@ -204,7 +215,7 @@ final class HrmController
                 $sheet->setCellValueExplicit($col.$row,$p['staff'][$key],\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             }
             $sheet->setCellValue('D'.$row,$w->ym);
-            $sheet->fromArray(array_map(fn ($key)=>$p['amounts'][$key],array_keys($fields)),null,'E'.$row,true);
+            $sheet->fromArray(array_map(fn ($key)=>$p['amounts'][$key] ?? 0,array_keys($fields)),null,'E'.$row,true);
         }
         $sheet->freezePane('E2');
         $sheet->getStyle('A1:'.$sheet->getHighestColumn().'1')->getFont()->setBold(true);

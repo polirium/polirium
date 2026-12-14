@@ -387,7 +387,7 @@ final class VietnamLedgerController
 
     public function store(Request $request)
     {
-        $actions = ['batch' => 'create', 'closing' => 'create', 'open' => 'manage', 'draft' => 'create', 'reverse' => 'create',
+        $actions = ['reconcile'=>'create','accept_cash'=>'post','batch' => 'create', 'closing' => 'create', 'open' => 'manage', 'draft' => 'create', 'reverse' => 'create',
             'post' => 'post', 'discard' => 'post', 'close' => 'close'];
         $input = $request->validate([
             'action' => ['required', 'string', Rule::in(array_keys($actions))],
@@ -426,6 +426,10 @@ final class VietnamLedgerController
                 'vat' => 'nullable|array|max:30', 'vat.*' => ['nullable', 'regex:/^[0-9]{1,18}$/D'],
                 'confirm' => 'accepted',
             ],
+            'reconcile' => ['account'=>['required','string','regex:/^11[12][0-9]{0,13}$/D'],
+                'reference'=>'required|string|max:100','balance'=>['required','string','regex:/^[0-9]{1,25}$/D'],
+                'statement'=>'nullable|file|max:4096','confirm'=>'accepted'],
+            'accept_cash'=>['account'=>['required','string','regex:/^11[12][0-9]{0,13}$/D'],'review'=>'required|integer|min:1','confirm'=>'accepted'],
             'closing' => ['hash' => 'required|string|size:64', 'confirm' => 'accepted'],
             'close' => ['confirm' => 'accepted'],
             default => ['entry' => 'required|integer|min:1'],
@@ -452,6 +456,10 @@ final class VietnamLedgerController
             }
         } catch (UniqueConstraintViolationException) {
             return back()->withInput()->withErrors(['ledger' => 'Trùng sổ, số chứng từ, hóa đơn hoặc chứng từ đảo.']);
+        }
+
+        if (in_array($action,['reconcile','accept_cash'])) {
+            return redirect()->route('accountings.ledger',['ym'=>$input['ym'],'tab'=>'cash','account'=>$data['account']])->with('ledger_ok','Đã cập nhật đối chiếu.');
         }
 
         return redirect()->route('accountings.ledger', ['ym' => $input['ym'], 'tab' => $request->input('return_tab') === 'match' ? 'match' : 'journal', 'source' => $request->input('kind') === 'purchase' ? 'purchase' : 'sale'])->with('ledger_ok', 'Đã cập nhật sổ.');
