@@ -6,7 +6,7 @@ foreach (require __DIR__ . '/ledger_sections.php' as $section => [$label, $icon]
         'id' => 'module_accounting_ledger_' . $section,
         'name' => $label,
         'route' => 'accountings.ledger.' . $section,
-        'parent' => 'module_accounting',
+        'parent' => 'module_accounting_ledger',
         'icon' => $icon,
         'sort' => 8 + count($shortcuts),
         'permission' => 'accountings.ledger.view',
@@ -18,7 +18,7 @@ return [
     [
         'id' => 'module_accounting_ledger',
         'name' => 'Sổ kế toán Việt Nam',
-        'route' => 'accountings.ledger',
+        'route' => null,
         'parent' => 'module_accounting',
         'icon' => 'book',
         'sort' => 7,

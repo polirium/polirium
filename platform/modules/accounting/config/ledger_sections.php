@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'home' => ['Tổng quan kế toán', 'layout-dashboard'],
     'review' => ['Duyệt chứng từ', 'checks'],
     'sale' => ['Kế toán bán hàng', 'shopping-cart'],
     'purchase' => ['Kế toán mua hàng', 'truck'],
