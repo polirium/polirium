@@ -1,0 +1,9 @@
+{
+    "name": "polirium/hrm",
+    "description": "Nhân sự và tiền lương",
+    "type": "library",
+    "license": "MIT",
+    "require": {"php": "^8.3", "ext-bcmath": "*"},
+    "autoload": {"psr-4": {"Polirium\\Modules\\Hrm\\": "src/"}},
+    "extra": {"laravel": {"providers": ["Polirium\\Modules\\Hrm\\HrmServiceProvider"]}}
+}

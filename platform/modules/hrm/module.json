@@ -1,0 +1,8 @@
+{
+    "name": "Nhân sự và tiền lương",
+    "alias": "hrm",
+    "description": "Hồ sơ, chấm công, tính lương và chuyển chứng từ sang sổ kế toán.",
+    "version": "1.0.0",
+    "author": "Polirium",
+    "providers": ["Polirium\\Modules\\Hrm\\HrmServiceProvider"]
+}
