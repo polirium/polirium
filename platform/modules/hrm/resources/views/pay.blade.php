@@ -7,8 +7,8 @@
 <div class="card card-body">
     <div class="hr-actions mb-2">
         <h3 class="m-0">{{ $statuses[$state] }} · {{ $ym }}</h3>
-        @foreach($entries as $ref)
-            @can('accountings.ledger.view')<a class="badge bg-blue-lt" href="{{ route('accountings.ledger',['ym'=>$ym,'tab'=>'journal','q'=>$ref]) }}">{{ $ref }}</a>@endcan
+        @foreach($entries as $ref=>$entryDate)
+            @can('accountings.ledger.view')<a class="badge bg-blue-lt" href="{{ route('accountings.ledger',['ym'=>substr($entryDate,0,7),'tab'=>'journal','q'=>$ref]) }}">{{ $ref }}</a>@endcan
         @endforeach
     </div>
     @if($state==='open')
@@ -25,7 +25,7 @@
         @endcan
     @elseif($state==='approved')
         @can('hrm.pay')
-        <p>Chỉ ghi nhận khi đã trả đủ lương thực tế. Không gửi lệnh chuyển tiền đến ngân hàng.</p>
+        <p>Ghi nhận khi đã trả đủ lương từ cuối tháng trở đi. Chứng từ ghi vào kỳ của ngày chi. Không gửi lệnh chuyển tiền đến ngân hàng.</p>
         <form class="hr-actions" method="post" action="{{ route('hrm.save') }}">
             @include('modules/hrm::context')
             <label>Nguồn chi<select class="form-select" name="account"><option value="112">112 · Ngân hàng</option><option value="111">111 · Tiền mặt</option></select></label>

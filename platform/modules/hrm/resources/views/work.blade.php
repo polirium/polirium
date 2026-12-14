@@ -1,4 +1,19 @@
 @php($canWrite=in_array($page,['shifts','time']) || auth()->user()->can('hrm.manage'))
+@if($page==='time' && !$locked && $ym===now()->format('Y-m'))
+    <div class="card card-body">
+        <h3>Ghi giờ tại ca · {{ now()->format('d/m/Y') }}</h3>
+        <form class="row g-2 align-items-end" method="post" action="{{ route('hrm.save') }}">
+            @include('modules/hrm::context')
+            {!! $selectStaff()->render() !!}
+            <label class="col-md-2">Nghỉ (phút)<input name="break" class="form-control" type="number" value="0" min="0"></label>
+            <label class="col-md-2">Tăng ca (phút)<input name="overtime" class="form-control" type="number" value="0" min="0"></label>
+            <div class="col-md-5 hr-actions"><button name="action" value="arrive" class="btn btn-primary">Ghi giờ vào</button>
+            <button name="action" value="depart" class="btn">Ghi giờ ra</button></div>
+        </form>
+        <p class="text-secondary mt-2 mb-0">Chọn nhân viên đã phân ca. Nhập phút nghỉ và tăng ca khi ra. Nếu quên chấm ra, ghi bù bằng biểu mẫu ngày công bên dưới.</p>
+        @foreach($punches as $punch)<div class="mt-2">{{ $staff[$punch['staff_id']]->name }} · {{ $punch['day'] }} · {{ $punch['start'] }} · Chưa ra</div>@endforeach
+    </div>
+@endif
 @if(!$locked && $canWrite)
 <form class="card" method="post" action="{{ route('hrm.save') }}">
     @include('modules/hrm::context')

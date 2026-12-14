@@ -44,6 +44,7 @@ final class HrmController
         }
         if (in_array($page,['shifts','time'])) {
             $data['shifts'] = $w->records('shift')->get()->map(fn ($s)=>json_decode($s->data,true));
+            $data['punches'] = $w->month('punch');
             $data['days'] = $w->month($page==='time'?'time':'schedule')->sortByDesc('day');
         }
         if (in_array($page,['contracts','policy','pay','inputs','insurance','reports'])) {
@@ -59,7 +60,7 @@ final class HrmController
             $data['payment'] = $snap['payment'] ?? [];
             $data['events'] = DB::table('hr_events')->where(['branch_id'=>$branch,'ym'=>$ym])
                 ->whereIn('action',['lock','prepare','approve','payment','confirm','reject','unlock','cancel_payment'])->orderByDesc('id')->get();
-            $data['entries'] = $run?->accrual_id ? DB::table('vn_entries')->whereIn('id',[$run->accrual_id,$run->payment_id])->pluck('reference') : [];
+            $data['entries'] = $run?->accrual_id ? DB::table('vn_entries')->whereIn('id',[$run->accrual_id,$run->payment_id])->pluck('date','reference') : [];
             if ($page==='insurance') {
                 $yearly = [];
                 foreach (DB::table('hr_runs')->where('branch_id',$branch)->whereBetween('ym',[substr($ym,0,4).'-01',$ym])
@@ -99,7 +100,7 @@ final class HrmController
         [$target,$permissions] = match ($action) {
             'staff','profile' => ['people',['view','manage']],
             'history' => ['history',['view','manage']],
-            'time','import' => ['time',['time']],
+            'time','import','arrive','depart' => ['time',['time']],
             'shift','schedule' => ['shifts',['time']],
             'contract' => ['contracts',['salary','prepare']],
             'policy' => ['policy',['salary','prepare']],
@@ -142,6 +143,8 @@ final class HrmController
                 'dependents'=>'nullable|string|max:500','appendix'=>'nullable|string|max:500'],
             'shift'=>['shift'=>'required|string|max:40','start'=>'required|date_format:H:i','end'=>'required|date_format:H:i|after:start'],
             'schedule'=>$staff+['days'=>'required|array|max:31','days.*'=>'integer|between:1,31|distinct','shift'=>'required|string|max:40'],
+            'arrive'=>$staff,
+            'depart'=>$staff+['break'=>'required|integer|min:0|max:720','overtime'=>'required|integer|min:0|max:720'],
             'time'=>$staff+$time,
             'import'=>['sheet'=>'required|string|max:250000'],
             'policy'=>['personal'=>$money,'dependent'=>$money,'days'=>'required|integer|between:1,31']
