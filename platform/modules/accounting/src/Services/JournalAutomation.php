@@ -94,7 +94,7 @@ final class JournalAutomation
             if ($entry && $entry->source_hash && $entry->source_hash !== $hash) {
                 $error = 'Nguồn đã đổi';
             }
-            $rows[$doc->id] = compact('key', 'date', 'code', 'amount', 'partner', 'debit', 'credit', 'hash', 'entry', 'error');
+            $rows[$doc->id] = compact('key', 'date', 'code', 'amount', 'partner', 'debit', 'credit', 'hash', 'entry', 'error')+['has_logs'=>!empty($parts)];
         }
 
         return $rows;
@@ -137,8 +137,29 @@ final class JournalAutomation
         });
     }
 
+    public function unfinished(object $book, object $period): array
+    {
+        $counts = [];
+        foreach (array_intersect(['sale_return','purchase_return','cogs','restore'],array_keys(self::sources($book))) as $type) {
+            foreach ($this->preview($book,$period,$type) as $row) {
+                // A service invoice may have no stock movement.
+                if (in_array($type,['cogs','restore']) && !$row['has_logs'] && !$row['entry']) {
+                    continue;
+                }
+                if ($row['error'] || !$row['entry']?->posted_at || $row['entry']->period_id!=$period->id) {
+                    $counts[$type] = ($counts[$type] ?? 0)+1;
+                }
+            }
+        }
+
+        return $counts;
+    }
+
     public function assertCurrent(object $book, object $period): void
     {
+        if ($this->unfinished($book,$period)) {
+            throw ValidationException::withMessages(['ledger'=>'Còn phiếu trả hàng hoặc giá vốn chưa đối chiếu. Xem Kỳ kế toán.']);
+        }
         $active = $this->ledger->entries($period->id)->whereNotNull('posted_at')->whereNotNull('source_key')
             ->where('kind', '<>', 'closing')->get()->groupBy('kind');
         foreach ($active as $kind => $entries) {

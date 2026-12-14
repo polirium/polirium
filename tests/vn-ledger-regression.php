@@ -210,6 +210,10 @@ foreach (['sale'=>1100,'purchase'=>500,'sale_return'=>100,'purchase_return'=>50,
     }
     $row=$auto->preview($z,$jan,$kind)[5];
     verify((int)$row['amount']===$amount);
+    if (in_array($kind,['sale_return','purchase_return','cogs','restore'])) {
+        verify($auto->unfinished($z,$jan)[$kind]===1);
+        rejected(fn()=>$auto->assertCurrent($z,$jan));
+    }
     rejected(fn () => $auto->batch($z,1,77,$kind,[5=>'stale'],[]));
     rejected(fn () => $auto->batch($z,1,77,$kind,[5=>$row['hash'],6=>'missing'],[]));
     $auto->batch($z,1,77,$kind,[5=>$row['hash']],$kind==='sale'?[5=>100]:[]);
@@ -222,6 +226,7 @@ foreach (['sale'=>1100,'purchase'=>500,'sale_return'=>100,'purchase_return'=>50,
     }
     $ledger->change($z,1,78,'post',$entry);
 }
+verify(!$auto->unfinished($z,$jan));
 $plan=$statements->closing($z,$jan);
 verify($plan['profit']==='600');
 rejected(fn () => $ledger->change($z,1,77,'closing',['hash'=>'old']));

@@ -44,7 +44,7 @@ Từ menu Kế toán mở trực tiếp màn hình cần dùng. Trong sổ, bộ
 |---|---|---|
 | Thiết lập | Hồ sơ đơn vị theo năm, quyền quản lý, khóa chỉnh sửa sau kỳ khóa đầu tiên | Lưu phiên bản hồ sơ tại thời điểm từng lần ký, lưu hồ sơ đính kèm |
 | Bán và mua | Lập thủ công, lập lô, kiểm tra trạng thái, trả hàng, tách GTGT do người nhập xác định | Tự đối chiếu hóa đơn gốc với từng dòng trả, thanh toán ngay, bù trừ, phân bổ chiết khấu và công nợ theo hạn |
-| Kho | So thẻ với tồn hiện tại, giá tại giao dịch, phát hiện bất nhất | Đối chiếu giá trị tồn với sổ cái, chi phí mua, trả hàng theo giá gốc và các phiếu thiếu lịch sử. Chưa có chặn khóa tự động cho mọi phiếu trả và giá vốn còn thiếu |
+| Kho | So thẻ với tồn hiện tại, giá tại giao dịch, phát hiện bất nhất | Đối chiếu giá trị tồn với sổ cái, chi phí mua, trả hàng theo giá gốc và các phiếu thiếu lịch sử. Chặn khóa với phiếu trả có giá trị dương và giá vốn có thẻ kho chưa ghi sổ. Hóa đơn không có thẻ kho cần phân biệt dịch vụ và thiếu lịch sử bằng kiểm tra riêng |
 | Quỹ, ngân hàng | Phiếu thu chi, sổ tiền, chứng từ đảo, kiểm kê số dư quỹ và đối chiếu sao kê CSV theo tài khoản | Tự ghép giao dịch khác mã, tra soát chênh lệch, tài khoản ngân hàng riêng và ngoại tệ |
 | Tổng hợp | Nhật ký, cân đối, kết chuyển, báo cáo nội bộ, hồ sơ hộ | Kiểm tra tính đầy đủ theo chế độ, phân bổ, khấu hao, điều chỉnh lương, đối chiếu thuế, điều chỉnh liên kỳ, số so sánh và biểu mẫu nộp |
 | In và lưu | PDF sổ tháng và phiếu đã duyệt. Quyền xuất riêng. Chỉ phiếu tiền mặt đơn giản dùng tiêu đề phiếu thu hoặc phiếu chi cho doanh nghiệp | Chưa có lưu bản bất biến, ký số và biểu mẫu thuế đã nghiệm thu. Đối chiếu bản in với chứng từ gốc trước khi ký |

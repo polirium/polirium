@@ -2,6 +2,9 @@
     @php
         $reconcileIssue=app(\Polirium\Modules\Accounting\Services\VietnamLedger::class)->payrollIssue($book,$period->month)
             ?? app(\Polirium\Modules\Accounting\Services\CashReview::class)->issue($book,$period);
+        if (!$reconcileIssue && app(\Polirium\Modules\Accounting\Services\JournalAutomation::class)->unfinished($book,$period)) {
+            $reconcileIssue='Còn phiếu trả hàng hoặc giá vốn chưa đối chiếu.';
+        }
     @endphp
     @if($reconcileIssue)<div class="notice">{{ $reconcileIssue }} <a href="{{ $url('periods') }}">Kiểm tra kỳ</a></div>@endif
     <div class="sheet">

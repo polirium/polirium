@@ -33,6 +33,14 @@
         @if($closingPlan)
             <a class="task {{ $needsClosing?'negative':'' }}" href="{{ $url('closing') }}">Kết chuyển doanh thu và chi phí<strong>{{ $needsClosing?'Còn phát sinh cần xử lý':'Đã cân đối' }}</strong></a>
         @endif
+        @php $unfinished=app(\Polirium\Modules\Accounting\Services\JournalAutomation::class)->unfinished($book,$period); @endphp
+        @foreach($unfinished as $kind=>$count)
+            @if(isset($tabs[$kind]))
+                <a class="task negative" href="{{ $url($kind) }}">{{ $tabs[$kind] }} cần đối chiếu<strong>{{ $count }}</strong></a>
+            @else
+                <div class="task negative">Cần người có quyền giá vốn kiểm tra chứng từ kho</div>
+            @endif
+        @endforeach
         @if($openingPending)
             <a class="task negative" href="{{ $url('balance') }}">Số dư đầu năm đang chờ duyệt</a>
         @elseif(!$openingApproved && $book->regime!=='TT152')
@@ -47,7 +55,7 @@
                     @csrf
                     <input type="hidden" name="branch" value="{{ $branch }}"><input type="hidden" name="ym" value="{{ $ym }}">
                     <label class="notice d-block"><input type="checkbox" name="confirm" required> Tôi đã kiểm tra số dư, hàng tồn và thuế. Khóa vĩnh viễn sổ tháng này vẫn cho phép thay đổi chứng từ nguồn.</label>
-                    <button class="vbtn primary" name="action" value="close" @disabled($needsClosing || $cashIssue || $payrollIssue || $openingPending || $pending || $counts['total'] || $counts['sale']===null)>Khóa tháng {{ $month }}</button>
+                    <button class="vbtn primary" name="action" value="close" @disabled($unfinished || $needsClosing || $cashIssue || $payrollIssue || $openingPending || $pending || $counts['total'] || $counts['sale']===null)>Khóa tháng {{ $month }}</button>
                 </form>
             @endcan
         @endif
