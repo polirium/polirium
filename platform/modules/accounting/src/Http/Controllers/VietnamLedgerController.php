@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Polirium\Modules\Accounting\Services\JournalReport;
+use Polirium\Modules\Accounting\Services\OpeningBalances;
 use Polirium\Modules\Accounting\Services\VietnamLedger;
 
 final class VietnamLedgerController
@@ -47,9 +48,9 @@ final class VietnamLedgerController
             'kind' => ['nullable', Rule::in(array_keys($kinds))], 'status' => 'nullable|in:pending,posted,discarded',
             'tab' => 'nullable|string|max:24', 'source' => 'nullable|in:sale,purchase',
         ]);
-        $tabs = ['home' => 'Tổng quan', 'journal' => 'Nhật ký', 'match' => 'Đối chiếu', 'cash' => 'Sổ tiền', 'accounts' => 'Sổ cái', 'debts' => 'Công nợ', 'tax' => 'Thuế', 'periods' => 'Kỳ kế toán'];
+        $tabs = ['home' => 'Tổng quan', 'journal' => 'Nhật ký', 'match' => 'Đối chiếu', 'cash' => 'Sổ tiền', 'accounts' => 'Sổ cái', 'balance' => 'Cân đối', 'debts' => 'Công nợ', 'tax' => 'Thuế', 'periods' => 'Kỳ kế toán'];
         if ($book->regime === 'TT152') {
-            unset($tabs['accounts'], $tabs['debts'], $tabs['tax']);
+            unset($tabs['balance'],$tabs['accounts'], $tabs['debts'], $tabs['tax']);
         }
         $tab = array_key_exists($request->tab ?? '', $tabs) ? $request->tab : 'home';
         $account = in_array($tab, ['accounts', 'cash']) ? $request->input('account') : null;
@@ -94,7 +95,40 @@ final class VietnamLedgerController
         $periods = DB::table('vn_periods')->where('book_id', $book->id)->orderBy('month')->get();
         $report = (new JournalReport($this->ledger))->forMonth($book, $period, $tab, $account);
 
+        $batches=DB::table('vn_openings')->where('book_id', $book->id)->orderByDesc('id')->get();
+        $openingPending=$batches->firstWhere('status', 'pending');
+        $openingApproved=$batches->firstWhere('status', 'approved');
+        $data += compact('openingPending', 'openingApproved', 'batches');
+        if ($tab === 'balance') {
+            [$trial,$sums]=OpeningBalances::trial($report['positions']);
+            $data += compact('trial', 'sums');
+        }
+
         return view('modules/accounting::ledger', $data + $report + compact('entries', 'lines', 'period', 'periods', 'postedCount', 'pending', 'counts', 'source', 'waiting', 'differences', 'totals', 'tabs', 'tab', 'account'));
+    }
+
+    public function opening(Request $request, OpeningBalances $service)
+    {
+        $input=$request->validate([
+            'ym' => ['required', 'date_format:Y-m', 'after_or_equal:2026-01', 'before:2100-01'],
+            'branch' => 'required|integer', 'operation' => 'required|in:submit,carry,approve,reject',
+            'rows' => 'required_if:operation,submit|nullable|string|max:150000',
+            'reason' => 'required_if:operation,submit|nullable|string|max:200',
+            'batch' => 'required_if:operation,approve,reject|nullable|integer|min:1',
+        ]);
+        $action=$input['operation'];
+        Gate::authorize(in_array($action, ['submit', 'carry'], true) ? 'accountings.ledger.manage' : 'accountings.ledger.post');
+        $branch=$this->branch();
+        abort_unless((int)$input['branch'] === $branch, 409);
+        $book=$this->ledger->book($branch, (int)substr($input['ym'], 0, 4));
+        abort_unless($book, 404);
+        $service->change($book, (int)$request->user()->getAuthIdentifier(), $action, $input);
+
+        return redirect()->route('accountings.ledger', ['ym' => $input['ym'], 'tab' => 'balance'])->with('ledger_ok', match($action) {
+            'approve' => 'Đã áp dụng số dư đầu năm.',
+            'reject' => 'Đã loại đề nghị. Số dư đã duyệt được giữ nguyên.',
+            default => 'Đã gửi bảng số dư chờ duyệt.',
+        });
     }
 
     public function export(Request $request)
@@ -103,6 +137,21 @@ final class VietnamLedgerController
         $book = $this->ledger->book($this->branch(), (int) substr($ym, 0, 4));
         abort_unless($book, 404);
         $period = $this->ledger->period($book, (int) substr($ym, 5))->firstOrFail();
+        if ($request->input('report') === 'balance') {
+            abort_if($book->regime === 'TT152', 404);
+            $report=(new JournalReport($this->ledger))->forMonth($book, $period, 'balance', null);
+            [$trial,$sums]=OpeningBalances::trial($report['positions']);
+
+            return response()->streamDownload(function () use ($trial, $sums, $ym) {
+                $out=fopen('php://output', 'w');
+                fwrite($out, "\xEF\xBB\xBF");
+                fputcsv($out, ["Tài khoản ($ym)", 'Đầu kỳ Nợ', 'Đầu kỳ Có', 'Phát sinh Nợ', 'Phát sinh Có', 'Cuối kỳ Nợ', 'Cuối kỳ Có'], ',', '"', '');
+                foreach ($trial + ['Tổng cộng' => $sums] as $account => $row) {
+                    fputcsv($out, [$account, ...array_values($row)], ',', '"', '');
+                }
+                fclose($out);
+            }, "can-doi-$ym.csv", ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
+        }
         $rows = $this->ledger->lines($this->ledger->entries($period->id)->whereNotNull('posted_at'));
 
         return response()->streamDownload(function () use ($rows, $book) {

@@ -46,9 +46,26 @@ final class JournalReport
         );
         $running = '0';
         $opening = '0';
+        $positions = [];
         $isCash = static fn ($code) => in_array(substr((string) $code, 0, 3), ['111', '112'], true);
+        foreach (OpeningBalances::approved($book->id) as $item) {
+            $code = $item['account'];
+            $group = substr($code, 0, 3);
+            $partner = in_array($group, ['131', '331'], true) ? $item['partner'] : '';
+            $index = $code . '|' . $partner;
+            $positions[$index]['account'] = $code;
+            $positions[$index]['partner'] = $partner;
+            $positions[$index]['opening'] = bcadd($positions[$index]['opening'] ?? 0, $item['amount'], 0);
+            $balances[$code]['opening'] = bcadd($balances[$code]['opening'] ?? 0, $item['amount'], 0);
+            if ($partner !== '') {
+                $partners[$group][$partner]['opening'] = bcadd($partners[$group][$partner]['opening'] ?? 0, $item['amount'], 0);
+            }
+            if (($tab === 'cash' && ! $account && $isCash($code)) || $account === $code) {
+                $opening = $running = bcadd($running, $item['amount'], 0);
+            }
+        }
         foreach ($this->ledger->lines($posted)->cursor() as $row) {
-            $current = (int) substr($row->date, 5, 2) === $period->month;
+            $current = (int) substr($row->date, 5, 2) === (int) $period->month;
             $amount = (string) $row->amount;
             $debit = (string) $row->debit;
             $credit = (string) $row->credit;
@@ -71,6 +88,11 @@ final class JournalReport
                 $group = substr($code, 0, 3);
                 $signed = $side === 'debit' ? $amount : '-' . $amount;
                 $key = $current ? $side : 'opening';
+                $party = in_array($group, ['131', '331'], true) ? ($row->partner ?: 'Chưa gắn đối tượng') : '';
+                $index = $code . '|' . $party;
+                $positions[$index]['account']=$code;
+                $positions[$index]['partner']=$party;
+                $positions[$index][$key]=bcadd($positions[$index][$key] ?? 0, $current ? $amount : $signed, 0);
                 $balances[$code][$key] = bcadd($balances[$code][$key] ?? '0', $current ? $amount : $signed, 0);
                 if (in_array($group, ['131', '331'], true)) {
                     $partner = $row->partner ?: 'Chưa gắn đối tượng';
@@ -99,6 +121,6 @@ final class JournalReport
         }
         ksort($balances);
 
-        return compact('balances', 'partners', 'series', 'cash', 'income', 'opening', 'running', 'movements', 'accounts');
+        return compact('positions', 'balances', 'partners', 'series', 'cash', 'income', 'opening', 'running', 'movements', 'accounts');
     }
 }

@@ -8,6 +8,7 @@ Route::prefix(admin_prefix())
     ->group(function () {
         Route::prefix('accountings')->name('accountings.')->group(function () {
             Route::get('ledger', 'VietnamLedgerController@index')->name('ledger')->middleware('can:accountings.ledger.view');
+            Route::post('ledger/opening', 'VietnamLedgerController@opening')->name('ledger.opening')->middleware('can:accountings.ledger.view');
             Route::get('ledger/export', 'VietnamLedgerController@export')->name('ledger.export')
                 ->middleware(['can:accountings.ledger.view', 'can:accountings.ledger.export']);
             Route::post('ledger', 'VietnamLedgerController@store')->name('ledger.store')->middleware('can:accountings.ledger.view');

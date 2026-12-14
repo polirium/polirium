@@ -13,6 +13,11 @@
             @endforeach
         </div>
         <h2>Kiểm tra trước khi khóa tháng {{ $month }}</h2>
+        @if($openingPending)
+            <a class="task negative" href="{{ $url('balance') }}">Số dư đầu năm đang chờ duyệt</a>
+        @elseif(!$openingApproved && $book->regime!=='TT152')
+            <a class="task negative" href="{{ $url('balance') }}">Chưa có số dư đầu năm. Khóa tháng sẽ chặn nhập số dư cho cả năm.</a>
+        @endif
         <a class="task" href="{{ $url('journal',['status'=>'pending']) }}">Chứng từ còn chờ duyệt<strong>{{ $pending }}</strong></a>
         <a class="task" href="{{ $url('match') }}">Chênh lệch bán hàng<strong>{{ $counts['sale']??'Chưa kết nối' }}</strong></a>
         <a class="task" href="{{ $url('match',['source'=>'purchase']) }}">Chênh lệch nhập hàng<strong>{{ $counts['purchase']??'Chưa kết nối' }}</strong></a>
@@ -22,13 +27,13 @@
                     @csrf
                     <input type="hidden" name="branch" value="{{ $branch }}"><input type="hidden" name="ym" value="{{ $ym }}">
                     <label class="notice d-block"><input type="checkbox" name="confirm" required> Tôi đã kiểm tra số dư, hàng tồn và thuế. Khóa vĩnh viễn sổ tháng này vẫn cho phép thay đổi chứng từ nguồn.</label>
-                    <button class="vbtn primary" name="action" value="close" @disabled($pending || $counts['total'] || $counts['sale']===null)>Khóa tháng {{ $month }}</button>
+                    <button class="vbtn primary" name="action" value="close" @disabled($openingPending || $pending || $counts['total'] || $counts['sale']===null)>Khóa tháng {{ $month }}</button>
                 </form>
             @endcan
         @endif
     </div>
 @else
-    <p class="muted mb-3">Số dư tính từ các chứng từ đã ghi từ đầu năm {{ $year }}. Chưa cộng số dư chuyển từ năm trước. Số âm thể hiện dư Có.</p>
+    <p class="muted mb-3">{{ $openingApproved ? 'Đã cộng số dư đầu năm được duyệt.' : 'Chưa có số dư đầu năm. Chỉ tính phát sinh từ đầu năm.' }} Số âm thể hiện dư Có.</p>
     @if($tab==='accounts' && !$account)
         <div class="sheet pad line">
             @foreach(['revenue'=>'Doanh thu thuần','cost'=>'Giá vốn','expenses'=>'Chi phí bán hàng và quản lý'] as $k=>$label)

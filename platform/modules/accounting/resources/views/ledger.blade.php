@@ -77,6 +77,8 @@
         @endif
         @if(in_array($tab,['home','journal']))
             @include('modules/accounting::ledger.journal')
+        @elseif($tab==='balance')
+            @include('modules/accounting::ledger.balances')
         @elseif($tab==='match')
             @include('modules/accounting::ledger.match')
         @else

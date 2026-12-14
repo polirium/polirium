@@ -62,10 +62,14 @@ final class VietnamLedger
     public function change(object $book, int $month, int $actor, string $action, array $data): void
     {
         DB::transaction(function () use ($book, $month, $actor, $action, $data) {
+            if ($action === 'close') {
+                DB::table('vn_books')->where('id', $book->id)->lockForUpdate()->firstOrFail();
+            }
             $period = $this->period($book, $month)->lockForUpdate()->firstOrFail();
             $this->check(! $period->closed_at, 'Tháng này đã khóa sổ.');
             $entries = $this->entries($period->id);
             if ($action === 'close') {
+                $this->check(! DB::table('vn_openings')->where('book_id', $book->id)->where('status', 'pending')->exists(), 'Còn số dư đầu năm chờ duyệt.');
                 $this->check(! $entries->whereNull('posted_at')->whereNull('discarded_at')->exists(), 'Còn chứng từ chờ duyệt.');
                 $this->check($this->differences($book, $period)?->doesntExist() ?? false, 'Cần đối chiếu hóa đơn bán hàng trước khi khóa.');
                 $this->check($this->differences($book, $period, true)?->doesntExist() ?? true, 'Cần đối chiếu nhập hàng trước khi khóa.');
