@@ -24,7 +24,11 @@
             </form>
             @if ($book)
                 @can('accountings.ledger.export')
+                    @if(in_array($tab,['inventory','finance','position','household','taxbook']))
+                        <a class="vbtn" href="{{ route('accountings.ledger.export',['ym'=>$ym,'report'=>$tab]) }}">{!! tabler_icon('download') !!} Xuất toàn kỳ CSV</a>
+                    @else
                     <a class="vbtn" href="{{ route('accountings.ledger.export',['ym'=>$ym]) }}">{!! tabler_icon('download') !!} Nhật ký CSV</a>
+                    @endif
                 @endcan
                 @can('accountings.ledger.create')
                     @unless($period->closed_at)

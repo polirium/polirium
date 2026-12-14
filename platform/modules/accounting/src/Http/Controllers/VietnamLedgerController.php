@@ -196,6 +196,49 @@ final class VietnamLedgerController
         $book = $this->ledger->book($this->branch(), (int) substr($ym, 0, 4));
         abort_unless($book, 404);
         $period = $this->ledger->period($book, (int) substr($ym, 5))->firstOrFail();
+        $section = $request->input('report');
+        if (in_array($section, ['finance', 'position', 'household', 'taxbook', 'inventory'], true)) {
+            abort_if($section !== 'inventory' && ($book->regime === 'TT152') !== ($section === 'household'), 404);
+            $statements = new BookStatements($this->ledger);
+            $output = [[$book->entity, $ym, $book->regime, 'Sổ nội bộ', 'VND']];
+            if ($section === 'inventory') {
+                $output[] = ['Mã', 'Hàng hóa', 'Đầu kỳ', 'Nhập', 'Xuất', 'Cuối kỳ', 'Thẻ mới nhất', 'Tồn hiện tại', 'Lệch', 'Đứt đoạn'];
+                foreach ((new InventoryReview())->rows($book->branch_id, $ym) as $r) {
+                    $output[] = [$r['code'], $r['name'], $r['opening'], $r['in'], $r['out'], $r['end'], $r['last'], $r['stock'], $r['diff'], $r['breaks']];
+                }
+            } elseif ($section === 'position') {
+                $output[] = ['Chỉ tiêu', 'Cuối kỳ'];
+                $report = (new JournalReport($this->ledger))->forMonth($book, $period, 'position', null);
+                foreach (BookStatements::position($report['positions']) as $label => $value) {
+                    $output[] = [$label, $value];
+                }
+            } else {
+                $activity = $statements->activity($book, $period);
+                if ($section !== 'taxbook') {
+                    $output[] = ['Chỉ tiêu', 'Tháng', 'Lũy kế'];
+                    foreach ($activity['result'] as $label => $values) {
+                        $output[] = [$label, ...$values];
+                    }
+                }
+                if ($section !== 'finance') {
+                    $output[] = ['Ngày', 'Chứng từ', 'Nghiệp vụ', 'Diễn giải', 'Nợ', 'Có', 'Số tiền'];
+                    foreach ($activity['detail'] as [$line, $value]) {
+                        $output[] = [$line->date, $line->reference, VietnamLedger::KINDS[$line->kind], $line->description,
+                            $line->debit, $line->credit, $section === 'taxbook' ? $line->amount : $value];
+                    }
+                }
+            }
+
+            return response()->streamDownload(function () use ($output) {
+                $out = fopen('php://output', 'w');
+                fwrite($out, "\xEF\xBB\xBF");
+                foreach ($output as $row) {
+                    fputcsv($out, array_map(static fn ($v) => ! is_numeric($v) && preg_match('/^[\s\p{C}]*[=+@-]/u', (string) $v)
+                        ? "'" . $v : $v, $row), ',', '"', '');
+                }
+                fclose($out);
+            }, "$section-$ym.csv", ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
+        }
         if ($request->input('report') === 'balance') {
             abort_if($book->regime === 'TT152', 404);
             $report=(new JournalReport($this->ledger))->forMonth($book, $period, 'balance', null);
@@ -300,4 +343,3 @@ final class VietnamLedgerController
         return redirect()->route('accountings.ledger', ['ym' => $input['ym'], 'tab' => $request->input('return_tab') === 'match' ? 'match' : 'journal', 'source' => $request->input('kind') === 'purchase' ? 'purchase' : 'sale'])->with('ledger_ok', 'Đã cập nhật sổ.');
     }
 }
-

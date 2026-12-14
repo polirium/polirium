@@ -64,12 +64,12 @@ final class JournalAutomation
                 ->when($ids !== null, fn ($q) => $q->lockForUpdate())->get()->groupBy('productable_id');
         }
         $existing = DB::table('vn_entries')->where('kind', $type)->whereNull('discarded_at')
-            ->where(fn ($q) => $q->where('source_key', 'like', "$type:%")->orWhere('period_id', $period->id))
+            ->where(fn ($q) => $q->whereIn('source_key', $docs->map(fn ($d) => "$type:$d->id")->all())->orWhere('period_id', $period->id))
             ->get()->keyBy(fn ($e) => $e->source_key ?? ($type . ':' . ($e->active_sale_id ?? $e->active_purchase_id ?? '')));
         $rows = [];
         foreach ($docs as $doc) {
             $key = "$type:$doc->id";
-            $amount = (string) $doc->$field;
+            $amount = preg_replace('/\.0+$/D', '', (string) $doc->$field);
             $date = substr($doc->created_at, 0, 10);
             $partner = isset($doc->vendor_id) ? 'NCC #' . $doc->vendor_id : (isset($doc->customer_id) ? 'KH #' . $doc->customer_id : null);
             $parts = $logs->get($doc->id, []);
@@ -78,7 +78,7 @@ final class JournalAutomation
                 $amount = '0';
                 foreach ($parts as $log) {
                     $value = bcmul($log->value_before, $log->amount, 0);
-                    if ($value <= 0 || bccomp($value, $log->value_after, 0) !== 0) {
+                    if ($log->amount <= 0 || $log->value_before <= 0 || $value <= 0 || bccomp($value, $log->value_after, 0) !== 0) {
                         $error = 'Thiếu hoặc lệch giá vốn thẻ kho';
                     }
                     $amount = $log->direction === ($type === 'cogs' ? 'out' : 'in')

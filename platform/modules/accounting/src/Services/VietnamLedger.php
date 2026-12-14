@@ -230,4 +230,3 @@ final class VietnamLedger
         return DB::query()->fromSub($missing->unionAll($stale), 'differences')->orderBy('id');
     }
 }
-

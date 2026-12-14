@@ -171,7 +171,7 @@ $ledger->open(105, 2032, 'Demo Z', 'TT99', 77);
 $z = $ledger->book(105, 2032);
 $jan = $ledger->period($z, 1)->first();
 $doc = ['branch_id' => 105, 'status' => 'success', 'created_at' => '2032-01-02 11:00:00', 'code' => 'TEST-Z'];
-DB::statement('CREATE TABLE product_payment_refunds (id INTEGER PRIMARY KEY, branch_id INTEGER, code TEXT, value INTEGER, status TEXT, created_at TEXT)');
+DB::statement('CREATE TABLE product_payment_refunds (id INTEGER PRIMARY KEY, branch_id INTEGER, code TEXT, value TEXT, status TEXT, created_at TEXT)');
 DB::statement('CREATE TABLE vendor_purchase_refunds (id INTEGER PRIMARY KEY, branch_id INTEGER, code TEXT, total INTEGER, status TEXT, created_at TEXT)');
 DB::statement('CREATE TABLE product_logs (id INTEGER PRIMARY KEY, branch_id INTEGER, product_id INTEGER, productable_type TEXT, productable_id INTEGER, amount INTEGER, amount_before INTEGER, amount_after INTEGER, value_before INTEGER, value_after INTEGER, direction TEXT, created_at TEXT)');
 DB::statement('CREATE TABLE products (id INTEGER PRIMARY KEY, code TEXT, name TEXT)');
@@ -186,7 +186,7 @@ DB::table('product_logs')->insert(['product_id'=>1,'branch_id'=>105,'productable
 foreach (['sale'=>1100,'purchase'=>500,'sale_return'=>100,'purchase_return'=>50,'cogs'=>600,'restore'=>300] as $kind=>$amount) {
     [$table,$field]=$auto::TYPES[$kind];
     if (!in_array($kind,['cogs','restore'])) {
-        DB::table($table)->insert($doc+['id'=>5,$field=>$amount]);
+        DB::table($table)->insert($doc+['id'=>5,$field=>$kind==='sale_return'?'100.00':$amount]);
     }
     $row=$auto->preview($z,$jan,$kind)[5];
     verify((int)$row['amount']===$amount);
@@ -212,6 +212,10 @@ $after=$report->forMonth($z,$jan,'balance',null);
 verify($after['income']['revenue']==='900');
 verify($statements->activity($z,$jan)['result']['Lợi nhuận sau thuế']===['600','600']);
 verify($statements::position($after['positions'])['Chênh lệch cân đối']==='0');
+DB::table('product_payment_refunds')->update(['value'=>'100.25']);
+rejected(fn () => $ledger->change($z,1,78,'close',[]));
+DB::table('product_payment_refunds')->update(['value'=>'100.00']);
+$ledger->change($z,1,78,'close',[]);
 DB::table('product_payments')->where('branch_id',105)->delete();
 DB::table('vn_entry_lines')->delete();
 DB::table('vn_entries')->delete();
@@ -221,4 +225,3 @@ $extension->down();
 $migration->down();
 verify(DB::table('product_payments')->count() === 1);
 echo "Vietnam ledger OK\n";
-

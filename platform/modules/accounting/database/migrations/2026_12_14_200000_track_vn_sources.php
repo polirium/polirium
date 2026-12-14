@@ -15,6 +15,10 @@ return new class () extends Migration {
 
     public function down(): void
     {
+        if (\Illuminate\Support\Facades\DB::table('vn_entries')->whereNotNull('source_hash')->exists()) {
+            throw new RuntimeException('Cannot drop source tracking while generated entries exist.');
+        }
+
         Schema::table('vn_entries', function (Blueprint $table) {
             $table->dropUnique(['source_key']);
             $table->dropColumn(['source_key', 'source_hash']);
