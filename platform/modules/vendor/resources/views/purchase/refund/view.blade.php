@@ -32,7 +32,7 @@
                 <div class="w-100">
                     <x-form::autocomplete wire:model.live="search">
                         @foreach ($lists['products'] as $item)
-                            <x-form::autocomplete.item wire:click="selectProduct({{ $item['id'] }})" class="w-100">
+                            <x-form::autocomplete.item wire:key="refund-option-{{ $item['id'] }}" wire:click="selectProduct({{ $item['id'] }})" x-on:click="show = false" class="w-100">
                                 <b>{{ $item['name'] }} - {{ $item['unit'] }}</b> <br>
                                 <span>{{ $item['code'] }}@can('vendors.refunds.view-price')
                                     - Giá: {{ core_number_format($item['cost']) }}
@@ -66,7 +66,7 @@
                 </thead>
                 <tbody>
                     @forelse ($products as $key => $item)
-                        <tr>
+                        <tr wire:key="refund-row-{{ $key }}">
                             <td>
                                 @if (($refund->status ?? '') !== 'success')
                                     <x-ui::button

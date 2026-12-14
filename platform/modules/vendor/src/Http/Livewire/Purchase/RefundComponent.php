@@ -132,24 +132,26 @@ class RefundComponent extends Component
             ->toArray();
     }
 
-    public function updatedProducts(mixed $value, string $key): void
+    public function updatedProducts(mixed $value, ?string $key = null): void
     {
-        $split = explode('.', $key);
-        $id = $split[0];
-        $col = $split[1];
+        // Livewire sends a null key when it replaces the entire array.
+        $ids = $key === null ? array_keys($this->products) : [explode('.', $key, 2)[0]];
+        foreach ($ids as $id) {
+            if (!isset($this->products[$id])) {
+                continue;
+            }
 
-        if ($col === 'amount' && (int)$value <= 0) {
-            $this->products[$id]['amount'] = 1;
+            $row = $this->products[$id];
+            if ((int) ($row['amount'] ?? 0) <= 0) {
+                $row['amount'] = $this->products[$id]['amount'] = 1;
+            }
+            $this->products[$id]['value'] = (float) ($row['price'] ?? 0) * (float) $row['amount'];
         }
-
-        $price = (float)$this->products[$id]['price'] * (float)$this->products[$id]['amount'];
-
-        $this->products[$id]['value'] = $price;
 
         $this->updatedRefund();
     }
 
-    public function updatedRefund(mixed $value = null, string $key = null): void
+    public function updatedRefund(mixed $value = null, ?string $key = null): void
     {
         $total = array_sum(array_column($this->products, 'value'));
 
@@ -253,6 +255,9 @@ class RefundComponent extends Component
 
     public function selectProduct(int $id): void
     {
+        $this->search = '';
+        $this->lists['products'] = [];
+
         if (isset($this->products[$id]) && $this->products[$id]) {
             return;
         }
