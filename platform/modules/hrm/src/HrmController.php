@@ -149,7 +149,7 @@ final class HrmController
             'import'=>['sheet'=>'required|string|max:250000'],
             'policy'=>['personal'=>$money,'dependent'=>$money,'days'=>'required|integer|between:1,31']
                 +array_fill_keys(array_keys(Payroll::RATES),'required|integer|between:0,10000'),
-            'input'=>$staff+array_fill_keys(array_keys(Payroll::INPUTS),$money)+['manual_sales'=>'nullable|accepted'],
+            'input'=>$staff+array_fill_keys(array_keys(Payroll::INPUTS),$money)+['manual_sales'=>'sometimes|accepted'],
             'payment'=>['account'=>'required|in:111,112','date'=>'required|date_format:Y-m-d','reference'=>'required|string|max:80'],
             default=>['confirm'=>'accepted'],
         };
