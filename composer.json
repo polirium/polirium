@@ -15,6 +15,7 @@
     "require": {
         "php": "^8.3",
         "cmgmyr/messenger": "~2.0",
+        "dompdf/dompdf": "^3.1",
         "guzzlehttp/guzzle": "^7.2",
         "laravel/framework": "^13.0",
         "laravel/sanctum": "^4.0",
