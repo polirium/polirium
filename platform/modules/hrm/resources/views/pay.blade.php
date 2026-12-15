@@ -8,7 +8,7 @@
     <div class="hr-actions mb-2">
         <h3 class="m-0">{{ $statuses[$state] }} · {{ $ym }}</h3>
         @foreach($entries as $ref=>$entryDate)
-            @can('accountings.ledger.view')<a class="badge bg-blue-lt" href="{{ route('accountings.ledger',['ym'=>substr($entryDate,0,7),'tab'=>'journal','q'=>$ref]) }}">{{ $ref }}</a>@endcan
+            @can('vnaccounting.ledger.view')<a class="badge bg-blue-lt" href="{{ route('vnaccounting.ledger',['ym'=>substr($entryDate,0,7),'tab'=>'journal','q'=>$ref]) }}">{{ $ref }}</a>@endcan
         @endforeach
     </div>
     @if($state==='open')

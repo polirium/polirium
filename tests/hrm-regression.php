@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\DB;
-use Polirium\Modules\Accounting\Services\VietnamLedger;
+use Polirium\Modules\VnAccounting\Services\VietnamLedger;
 use Polirium\Modules\Hrm\Payroll;
 use Polirium\Modules\Hrm\Attendance;
 use Polirium\Modules\Hrm\Settlement;
@@ -23,13 +23,13 @@ foreach ([$migration,$extension,$openingSchema,$sources,$profiles] as $schema) {
 $ledger = new VietnamLedger();
 $ledger->open(201,2026,'Fictional Test','TT133',77);
 $hr->up();
-require_once $root.'../accounting/src/Services/CashReview.php';
-$cashSchema=require $root.'../accounting/database/migrations/2026_12_15_010000_create_vn_cash_reviews.php';
+require_once $root.'../vnaccounting/src/Services/CashReview.php';
+$cashSchema=require $root.'../vnaccounting/database/migrations/2026_12_15_010000_create_vn_cash_reviews.php';
 $cashSchema->up();
 $cashSchema->down();
 $cashSchema->up();
 foreach (['reports','statements','cash-review'] as $name) {
-    token_get_all($compiler->compileString(file_get_contents($root."../accounting/resources/views/ledger/$name.blade.php")),TOKEN_PARSE);
+    token_get_all($compiler->compileString(file_get_contents($root."../vnaccounting/resources/views/ledger/$name.blade.php")),TOKEN_PARSE);
 }
 foreach (glob($root.'resources/views/*.blade.php') as $file) {
     $html = str_replace(['<x-ui.layouts::app>', '</x-ui.layouts::app>'], '', file_get_contents($file));
@@ -120,7 +120,7 @@ verify(!DB::table('vn_entry_lines')->where('credit','3386')->exists());
 verify(DB::table('vn_entries')->where('date','2026-02-02')->value('period_id')==$ledger->period($ledger->book(201,2026),2)->value('id'));
 verify(!$ledger->payrollIssue($book,2));
 verify(!Settlement::annual($w) && Settlement::annual(new Workflow(201,'2026-02'))[$id]['gross']===25100000);
-$cash=new Polirium\Modules\Accounting\Services\CashReview($ledger);
+$cash=new Polirium\Modules\VnAccounting\Services\CashReview($ledger);
 $period=$ledger->period($book,2)->first();
 $ref=DB::table('vn_entries')->where('id',$w->run()->value('payment_id'))->value('reference');
 $ledger->change($book,2,77,'draft',['date'=>'2026-02-01','reference'=>'CASHIN','description'=>'Fund','amount'=>'25000000','kind'=>'receipt','debit'=>'112','credit'=>'411']);

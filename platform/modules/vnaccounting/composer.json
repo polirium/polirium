@@ -1,0 +1,24 @@
+{
+    "name": "polirium/vnaccounting",
+    "description": "Kế toán Việt Nam",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.3",
+        "ext-bcmath": "*",
+        "dompdf/dompdf": "*",
+        "phpoffice/phpspreadsheet": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "Polirium\\Modules\\VnAccounting\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Polirium\\Modules\\VnAccounting\\VnAccountingServiceProvider"
+            ]
+        }
+    }
+}

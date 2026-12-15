@@ -1,0 +1,10 @@
+{
+    "name": "Kế toán Việt Nam",
+    "alias": "vnaccounting",
+    "description": "Sổ doanh nghiệp và hộ kinh doanh, tài sản, giá thành, thuế và hóa đơn điện tử.",
+    "version": "1.0.0",
+    "author": "Polirium",
+    "providers": [
+        "Polirium\\Modules\\VnAccounting\\VnAccountingServiceProvider"
+    ]
+}

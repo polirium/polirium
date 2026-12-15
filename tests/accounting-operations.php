@@ -1,12 +1,12 @@
 <?php
 
 use Illuminate\Support\Facades\DB;
-use Polirium\Modules\Accounting\Services\Operations;
-use Polirium\Modules\Accounting\Services\AnnualTax;
-use Polirium\Modules\Accounting\Services\InvoiceDraft;
+use Polirium\Modules\VnAccounting\Services\Operations;
+use Polirium\Modules\VnAccounting\Services\AnnualTax;
+use Polirium\Modules\VnAccounting\Services\InvoiceDraft;
 
 require __DIR__.'/hrm-regression.php';
-$base = dirname(__DIR__).'/platform/modules/accounting/';
+$base = dirname(__DIR__).'/platform/modules/vnaccounting/';
 foreach (['Operations','AnnualTax','InvoiceDraft'] as $service) {
     require_once $base.'src/Services/'.$service.'.php';
 }
@@ -93,7 +93,7 @@ foreach ([900,901] as $id) {
 DB::table('vn_invoice_settings')->insert((array)$cfg+['branch_id'=>301,'provider'=>'viettel','environment'=>'sandbox',
     'account'=>'test','credential'=>Illuminate\Support\Facades\Crypt::encryptString('test'),'updated_by'=>1,'updated_at'=>now()]);
 $app->instance('config',new Illuminate\Config\Repository($app['config']->toArray()));
-$app['config']['services.sinvoice_sandbox']='https://fictional-test.viettel.vn';
+$app['config']['modules.vnaccounting.invoice.sandbox_origin']='https://fictional-test.viettel.vn';
 $client = new Illuminate\Http\Client\Factory();
 Illuminate\Support\Facades\Http::swap($client);
 $client->preventStrayRequests();

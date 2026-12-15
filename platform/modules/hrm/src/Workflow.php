@@ -4,7 +4,7 @@ namespace Polirium\Modules\Hrm;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Polirium\Modules\Accounting\Services\VietnamLedger;
+use Polirium\Modules\VnAccounting\Services\VietnamLedger;
 
 final class Workflow
 {
@@ -141,7 +141,7 @@ final class Workflow
 
     private function journal(array $snap, int $maker, int $signer, ?array $payment = null): int
     {
-        Payroll::check(class_exists(VietnamLedger::class), 'Cần bật phân hệ kế toán.');
+        Payroll::check(class_exists(VietnamLedger::class), 'Cần bật module Kế toán Việt Nam.');
         $ledger = app(VietnamLedger::class);
         $postingMonth = $payment ? substr($payment['date'],0,7) : $this->ym;
         $book = $ledger->book($this->branch,(int)substr($postingMonth,0,4));

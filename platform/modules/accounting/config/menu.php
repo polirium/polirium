@@ -1,38 +1,6 @@
 <?php
 
-$shortcuts = [];
-foreach (require __DIR__ . '/ledger_sections.php' as $section => [$label, $icon]) {
-    $shortcuts[] = [
-        'id' => 'module_accounting_ledger_' . $section,
-        'name' => $label,
-        'route' => 'accountings.ledger.' . $section,
-        'parent' => 'module_accounting_ledger',
-        'icon' => $icon,
-        'sort' => 8 + count($shortcuts),
-        'permission' => 'accountings.ledger.view',
-    ];
-}
-
 return [
-    ...$shortcuts,
-    [
-        'id' => 'module_accounting_invoice_provider',
-        'name' => 'Nhà cung cấp hóa đơn điện tử',
-        'route' => 'accountings.provider',
-        'parent' => 'core.setting',
-        'icon' => 'receipt',
-        'sort' => 45,
-        'permission' => 'settings.edit',
-    ],
-    [
-        'id' => 'module_accounting_ledger',
-        'name' => 'Sổ kế toán Việt Nam',
-        'route' => null,
-        'parent' => 'module_accounting',
-        'icon' => 'book',
-        'sort' => 7,
-        'permission' => 'accountings.ledger.view',
-    ],
     [
         'id' => 'module_accounting',
         'name' => 'modules/accounting::accounting.name',

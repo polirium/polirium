@@ -1,14 +1,14 @@
 # Nhân sự và tiền lương
 
-Bật module hrm trong quản lý module sau khi cài kế toán. Mở sổ doanh nghiệp cho năm phát sinh chi phí và năm thanh toán. Chạy php tests/hrm-regression.php với SQLite, bcmath và các phụ thuộc Composer để kiểm tra bằng dữ liệu giả lập.
+Bật module hrm trong quản lý module sau khi cài module Kế toán Việt Nam (vnaccounting). Mở sổ doanh nghiệp cho năm phát sinh chi phí và năm thanh toán. Chạy php tests/hrm-regression.php với SQLite, bcmath và các phụ thuộc Composer để kiểm tra bằng dữ liệu giả lập.
 
 ## Phân quyền
 
 - Hồ sơ cần hrm.view. Thêm hoặc sửa cần thêm hrm.manage.
 - Chấm công cần hrm.time. Người khóa bảng công cần thêm hrm.lock.
 - Quyền hrm.salary cho phép xem hợp đồng, lương, thuế và báo cáo trong chi nhánh được truy cập. Chỉ cấp cho người phụ trách lương.
-- Lập bảng lương cần hrm.prepare và accountings.ledger.create. Duyệt cần hrm.approve và accountings.ledger.post.
-- Người đề nghị ghi nhận chi cần hrm.pay và accountings.ledger.create. Người xác nhận cần hrm.pay, hrm.approve và accountings.ledger.post.
+- Lập bảng lương cần hrm.prepare và vnaccounting.ledger.create. Duyệt cần hrm.approve và vnaccounting.ledger.post.
+- Người đề nghị ghi nhận chi cần hrm.pay và vnaccounting.ledger.create. Người xác nhận cần hrm.pay, hrm.approve và vnaccounting.ledger.post.
 - Xuất Excel và phiếu lương cần hrm.salary cùng hrm.export. Quản trị viên toàn hệ thống có quyền rộng. Không cấp quyền này chỉ để xem một chi nhánh.
 
 ## Chạy một kỳ

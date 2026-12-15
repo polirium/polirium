@@ -60,7 +60,7 @@ final class HrmController
             $data['payment'] = $snap['payment'] ?? [];
             $data['events'] = DB::table('hr_events')->where(['branch_id'=>$branch,'ym'=>$ym])
                 ->whereIn('action',['lock','prepare','approve','payment','confirm','reject','unlock','cancel_payment'])->orderByDesc('id')->get();
-            $data['entries'] = $run?->accrual_id ? DB::table('vn_entries')->whereIn('id',[$run->accrual_id,$run->payment_id])->pluck('date','reference') : [];
+            $data['entries'] = $run?->accrual_id && \Illuminate\Support\Facades\Route::has('vnaccounting.ledger') && \Illuminate\Support\Facades\Schema::hasTable('vn_entries') ? DB::table('vn_entries')->whereIn('id',[$run->accrual_id,$run->payment_id])->pluck('date','reference') : [];
             if ($page==='insurance') {
                 $data['yearly'] = Settlement::annual($w);
             }
@@ -94,11 +94,14 @@ final class HrmController
         foreach ($permissions as $key) {
             Gate::authorize('hrm.'.$key);
         }
+        if (in_array($action,['prepare','payment','approve','confirm'])) {
+            Payroll::check(\Illuminate\Support\Facades\Route::has('vnaccounting.ledger'), 'Cần bật module Kế toán Việt Nam để ghi sổ.');
+        }
         if (in_array($action,['prepare','payment'])) {
-            Gate::authorize('accountings.ledger.create');
+            Gate::authorize('vnaccounting.ledger.create');
         }
         if (in_array($action,['approve','confirm'])) {
-            Gate::authorize('accountings.ledger.post');
+            Gate::authorize('vnaccounting.ledger.post');
         }
         $money = 'required|integer|min:0|max:999999999999';
         $staff = ['staff_id'=>'required|integer|min:1'];
