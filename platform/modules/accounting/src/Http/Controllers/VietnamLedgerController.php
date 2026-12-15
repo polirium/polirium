@@ -13,6 +13,9 @@ use Polirium\Modules\Accounting\Services\VietnamLedger;
 
 use Polirium\Modules\Accounting\Services\BookStatements;
 use Polirium\Modules\Accounting\Services\InventoryReview;
+use Polirium\Modules\Accounting\Services\Operations;
+use Polirium\Modules\Accounting\Services\AnnualTax;
+use Polirium\Modules\Accounting\Services\InvoiceDraft;
 use Polirium\Modules\Accounting\Services\JournalAutomation;
 
 final class VietnamLedgerController
@@ -36,6 +39,9 @@ final class VietnamLedgerController
         $request->validate(['ym' => 'sometimes|date_format:Y-m|after_or_equal:2026-01|before:2100-01']);
         $ym = $request->input('ym', now()->format('Y-m'));
         $book = $this->ledger->book($this->branch(), (int) substr($ym, 0, 4));
+        if ($book?->regime === 'TT152' && isset(Operations::TABS[$section])) {
+            return redirect()->route('accountings.ledger',['ym'=>$ym])->withErrors(['ledger'=>'Nghiệp vụ này cần sổ doanh nghiệp.']);
+        }
         if ($book?->regime === 'TT152' && in_array($section, ['accounts', 'finance'], true)) {
             $section = 'household';
         }
@@ -125,6 +131,12 @@ final class VietnamLedgerController
         } else {
             $tabs += ['finance' => 'Kết quả kinh doanh', 'position' => 'Tình hình tài chính', 'closing' => 'Kết chuyển', 'taxbook' => 'Chi tiết thuế'];
         }
+        if ($book->regime!=='TT152' && \Illuminate\Support\Facades\Schema::hasTable('vn_operations')) {
+            $tabs += Operations::TABS;
+        }
+        if (Gate::allows('hrm.salary') && class_exists(\Polirium\Modules\Hrm\Settlement::class) && \Illuminate\Support\Facades\Schema::hasTable('hr_runs')) {
+            $tabs['annual'] = 'Quyết toán TNCN';
+        }
         $tabs['guide'] = 'Hướng dẫn lập phiếu';
         $tabs['company'] = 'Hồ sơ đơn vị';
         if (Gate::allows('accountings.payments')) {
@@ -141,6 +153,9 @@ final class VietnamLedgerController
         if ($tab === 'einvoice') {
             $config = DB::table('vn_invoice_settings')->where('branch_id', $branch)->first(['provider', 'environment']);
             $data['providerName'] = self::PROVIDERS[$config?->provider] ?? null;
+            $data['draftEnabled'] = $config?->provider==='viettel' && $config->environment==='sandbox'
+                && config('services.sinvoice_sandbox') && \Illuminate\Support\Facades\Schema::hasTable('vn_invoice_attempts');
+            $data['attempts'] = $data['draftEnabled'] ? DB::table('vn_invoice_attempts')->where('branch_id',$branch)->pluck('status','payment_id') : [];
             $data['providerEnvironment'] = $config?->environment;
             $data['invoiceRows'] = DB::table('product_payments as p')
                 ->leftJoin('customers as c', function ($join) {
@@ -155,6 +170,15 @@ final class VietnamLedgerController
         $account = in_array($tab, ['accounts', 'cash']) ? $request->input('account') : null;
         if ($tab === 'cash' && $account && ! in_array(substr($account, 0, 3), ['111', '112'])) {
             $account = null;
+        }
+        if (isset(Operations::TABS[$tab])) {
+            $data['operations'] = Operations::records($book,$tab)->where('o.date','<=',date('Y-m-t',strtotime($ym.'-01')))->get()->groupBy('code');
+        }
+        if (in_array($tab,['assets','tools','closing','periods'])) {
+            $data['due'] = \Illuminate\Support\Facades\Schema::hasTable('vn_operations') ? Operations::due($book,$ym) : [];
+        }
+        if ($tab==='annual') {
+            $data['annual'] = AnnualTax::rows($branch,(int)substr($ym,0,4));
         }
         $period->month = (int) $period->month;
         $pending = (clone $rows)->whereNull('posted_at')->whereNull('discarded_at')->count();
@@ -234,7 +258,9 @@ final class VietnamLedgerController
             $data += compact('trial', 'sums');
         }
 
-        return view('modules/accounting::ledger', $data + $report + compact('entries', 'lines', 'period', 'periods', 'postedCount', 'pending', 'counts', 'source', 'waiting', 'differences', 'totals', 'tabs', 'tab', 'account'));
+        $view = view('modules/accounting::ledger', $data + $report + compact('entries', 'lines', 'period', 'periods', 'postedCount', 'pending', 'counts', 'source', 'waiting', 'differences', 'totals', 'tabs', 'tab', 'account'));
+
+        return $tab==='annual' ? response($view)->header('Cache-Control','private, no-store') : $view;
     }
 
     public function opening(Request $request, OpeningBalances $service)
@@ -383,6 +409,59 @@ final class VietnamLedgerController
             }
             fclose($out);
         }, "nhat-ky-$ym.csv", ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
+    }
+
+    public function operation(Request $request)
+    {
+        $branch = $this->branch();
+        $common = $request->validate(['branch'=>'required|integer','ym'=>'required|date_format:Y-m|after_or_equal:2026-01|before:2100-01',
+            'type'=>['required',Rule::in(array_keys(Operations::TABS))],'step'=>'required|in:new,charge,settle,retire',
+            'code'=>['required','string','regex:/^[A-Za-z0-9_.-]{1,36}$/D']]);
+        abort_unless($branch===(int)$common['branch'],409);
+        $ym = $common['ym'];
+        $book = $this->ledger->book($branch,(int)substr($ym,0,4));
+        abort_unless($book,404);
+        $amount = 'required|integer|between:1,999999999999999';
+        $rate = ['required','string','regex:/^\d{1,9}(\.\d{1,6})?$/D'];
+        $rules = match ($common['step']) {
+            'new'=>['date'=>'required|date_format:Y-m-d','name'=>'required|string|max:120'] + match ($common['type']) {
+                'assets','tools'=>['amount'=>$amount,'months'=>'required|integer|between:1,600','expense'=>'required|in:154,641,642,6421,6422',
+                    'vendor'=>'nullable|required_if:credit,331|string|max:140',
+                    'credit'=>$common['type']==='tools'?'required|in:111,112,331,153':'required|in:111,112,331,241'],
+                'costing'=>['units'=>'required|integer|between:1,999999999']+array_fill_keys(['opening','material','labour','overhead','ending','recovery'],'required|integer|between:0,999999999999999'),
+                'forex'=>['currency'=>'required|in:USD,EUR,JPY,CNY,GBP,SGD,AUD,KRW,THB','foreign'=>['required','string','regex:/^\d{1,12}(\.\d{1,4})?$/D'],
+                    'rate'=>$rate,'side'=>'required|in:collect,pay'],
+            },
+            'settle'=>['date'=>'required|date_format:Y-m-d','rate'=>$rate],
+            'charge'=>['confirm'=>'accepted'],
+            'retire'=>['date'=>'required|date_format:Y-m-d','confirm'=>'accepted'],
+        };
+        $v = $common+$request->validate($rules);
+        if (isset($v['side'])) {
+            $v += $v['side']==='collect' ? ['debit'=>'131','credit'=>'511'] : ['debit'=>'156','credit'=>'331'];
+        }
+        (new Operations($this->ledger))->create($book,(int)substr($ym,5),auth()->id(),$v);
+
+        return redirect()->route('accountings.ledger',['tab'=>$v['type'],'ym'=>$ym])->with('ledger_ok','Đã lập nháp. Chuyển người khác duyệt trong Chờ duyệt.');
+    }
+
+    public function annual(Request $request)
+    {
+        $branch = $this->branch();
+        $request->validate(['branch'=>'required|integer','year'=>'required|integer|between:2026,2099']);
+        abort_unless($branch===$request->integer('branch'),409);
+
+        return AnnualTax::export($branch,$request->integer('year'));
+    }
+
+    public function invoiceDraft(Request $request)
+    {
+        $branch = $this->branch();
+        $v = $request->validate(['branch'=>'required|integer','payment'=>'required|integer|min:1','vat'=>'required|in:0,5,8,10','confirm'=>'accepted']);
+        abort_unless($branch===(int)$v['branch'],409);
+        app(InvoiceDraft::class)->send($branch,(int)$v['payment'],(int)$v['vat'],auth()->id());
+
+        return back()->with('ledger_ok','Đã gửi bản nháp thử nghiệm. Kiểm tra trên Viettel S-Invoice.');
     }
 
     public function store(Request $request)

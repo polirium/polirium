@@ -32,7 +32,7 @@
                     @if(in_array($tab,['home','journal','accounts','cash','balance','position','finance','household','taxbook','tax']))
                         <a class="btn" target="_blank" rel="noopener" href="{{ $pdfUrl($tab==='tax'?'taxbook':$tab,['account'=>$account]) }}">{!! tabler_icon('printer') !!} {{ $tab==='accounts'&&!$account?'In cân đối':($tab==='journal'?'In cả kỳ':'In PDF') }}</a>
                     @endif
-                    @unless(in_array($tab,['home','guide','company','einvoice']))
+                    @unless(in_array($tab,['home','guide','company','einvoice','annual']))
                     @if(in_array($tab,['inventory','finance','position','household','taxbook']))
                         <a class="btn" href="{{ route('accountings.ledger.export',['ym'=>$ym,'report'=>$tab]) }}">{!! tabler_icon('download') !!} Xuất toàn kỳ CSV</a>
                     @else
@@ -84,7 +84,16 @@
         @if($tab==='home')
             @include('modules/accounting::ledger.overview')
         @endif
-        @if(in_array($tab,['home','journal','review']))
+        @if(!empty($due) && in_array($tab,['periods','closing']))
+            <div class="notice">Còn khoản chưa phân bổ.
+                @foreach($due as $group=>$charges)<a href="{{ $url($group) }}">{{ $tabs[$group] }} ({{ count($charges) }})</a> @endforeach
+            </div>
+        @endif
+        @if(isset($operations))
+            @include('modules/accounting::ledger.operations')
+        @elseif($tab==='annual')
+            @include('modules/accounting::ledger.annual')
+        @elseif(in_array($tab,['home','journal','review']))
             @include('modules/accounting::ledger.journal')
         @elseif(in_array($tab,['guide','company','einvoice']))
             @include('modules/accounting::ledger.assistant')

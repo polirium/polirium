@@ -16,6 +16,12 @@ Route::prefix(admin_prefix())
                 Route::get('ledger/' . $section, 'VietnamLedgerController@section')
                     ->defaults('section', $section)->name('ledger.' . $section)->middleware('can:accountings.ledger.view');
             }
+            Route::post('ledger/operation', 'VietnamLedgerController@operation')->name('ledger.operation')
+                ->middleware(['can:accountings.ledger.view','can:accountings.ledger.create']);
+            Route::get('ledger/annual-tax', 'VietnamLedgerController@annual')->name('ledger.annual.export')
+                ->middleware(['can:accountings.ledger.view','can:accountings.ledger.export','can:hrm.salary','can:hrm.export']);
+            Route::post('ledger/invoice-draft', 'VietnamLedgerController@invoiceDraft')->name('ledger.invoice-draft')
+                ->middleware(['can:accountings.ledger.view','can:accountings.ledger.manage','can:accountings.payments']);
             Route::post('ledger/opening', 'VietnamLedgerController@opening')->name('ledger.opening')->middleware('can:accountings.ledger.view');
             Route::post('ledger/company', 'VietnamLedgerController@company')->name('ledger.company.save')
                 ->middleware(['can:accountings.ledger.view', 'can:accountings.ledger.manage']);

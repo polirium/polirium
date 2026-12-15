@@ -27,7 +27,7 @@
         @if($activeClosing)
             <div class="bar"><a href="{{ $url('journal',['q'=>$activeClosing->reference]) }}">{{ $activeClosing->reference }} · {{ $activeClosing->posted_at?'Đã ghi sổ':'Chờ duyệt' }} ↗</a>
             @if($activeClosing->posted_at && $plan['lines']) Cần đảo kết chuyển cũ và lập lại. @endif</div>
-        @elseif(!$reconcileIssue && !$period->closed_at && $plan['lines'] && !$plan['blocked'] && !$pending && !$counts['total'])
+        @elseif(empty($due) && !$reconcileIssue && !$period->closed_at && $plan['lines'] && !$plan['blocked'] && !$pending && !$counts['total'])
             @can('accountings.ledger.create')
                 @can('accountings.ledger.close')
                     <form method="post" class="bar" action="{{ $store }}">

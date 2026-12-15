@@ -57,7 +57,7 @@
                 <li class="mb-2">Chọn môi trường thử nghiệm. Dùng thông tin thử do nhà cung cấp cấp, không nhập bí mật thật trên máy chủ dùng thử.</li>
                 <li>Đối chiếu mã mẫu và ký hiệu với tài khoản đã đăng ký. Lưu và kiểm tra lại thông tin.</li>
             </ol>
-            <p class="text-secondary">Trang này chỉ lưu thiết lập. Chọn môi trường chính thức chưa kích hoạt kết nối, ký số hay gửi hóa đơn.</p>
+            <p class="text-secondary">Viettel S-Invoice hỗ trợ gửi nháp với tài khoản thử nghiệm khi quản trị viên đã cấu hình máy chủ thử. Chế độ chính thức và MISA chỉ lưu thiết lập. Không ký hay cấp số hóa đơn.</p>
             @can('accountings.ledger.view')<a href="{{ route('accountings.ledger',['tab'=>'guide']) }}">Xem hướng dẫn lập phiếu</a>@endcan
         </div>
     </div>

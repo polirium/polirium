@@ -84,7 +84,7 @@
                     'Mở Cài đặt → Nhà cung cấp hóa đơn điện tử. Nếu không thấy, nhờ quản trị viên kiểm tra quyền chỉnh sửa cài đặt.',
                     'Chọn Viettel S-Invoice hoặc MISA meInvoice và môi trường thử nghiệm. Nhập mã số thuế bên bán, tài khoản API, mã mẫu và ký hiệu theo thông tin nhà cung cấp.',
                     'Lưu cấu hình, mở Hóa đơn điện tử để rà soát bên mua, số dòng hàng, giá trị và thuế. Trạng thái Chưa xác thực nghĩa là chưa thử kết nối API.',
-                    'Bản PDF nội bộ không phải hóa đơn điện tử đã ký. Hệ thống chưa gửi dữ liệu ra ngoài.',
+                    'Chỉ gửi nháp Viettel trên dữ liệu thử. Kiểm tra bản nháp tại nhà cung cấp trước khi thực hiện quy trình phát hành riêng.',
                 ]],
             ];
         @endphp
@@ -120,7 +120,7 @@
 @else
     <div class="sheet pad">
         <div class="line"><h2>Kiểm tra trước khi xuất hóa đơn</h2><span class="badge bg-orange-lt">{{ $providerName ? 'Chưa xác thực' : 'Chưa cấu hình' }}</span></div>
-        <p class="my-2">{{ $providerName ? $providerName.' · '.($providerEnvironment==='sandbox'?'Thử nghiệm':'Chính thức').'.' : 'Chọn Viettel S-Invoice hoặc MISA meInvoice trong Cài đặt.' }} Chưa gửi dữ liệu, ký số hoặc cấp số hóa đơn.</p>
+        <p class="my-2">{{ $providerName ? $providerName.' · '.($providerEnvironment==='sandbox'?'Thử nghiệm':'Chính thức').'.' : 'Chọn Viettel S-Invoice hoặc MISA meInvoice trong Cài đặt.' }} {{ $draftEnabled?'Gửi nháp Viettel với một mức thuế cho toàn phiếu. Chỉ dùng dữ liệu thử.':'Chưa bật gửi nháp.' }} Không ký hoặc cấp số hóa đơn.</p>
         @can('settings.edit')
             <a class="btn me-2" href="{{ route('accountings.provider') }}">Cài đặt nhà cung cấp</a>
         @endcan
@@ -134,7 +134,23 @@
             @forelse($invoiceRows as $r)
                 <tr><td>{{ substr($r->created_at,0,10) }}</td><td>{{ $r->code }}</td><td>{{ $r->company?:($r->name?:'Khách lẻ') }}</td>
                     <td class="num">{{ $r->items }}</td><td class="num">{{ $money($r->value) }}</td>
-                    <td class="wrap">{{ implode(' · ',array_filter([!$r->items?'Thiếu dòng hàng':null,$r->company&&!$r->vat?'Kiểm tra MST':null,$r->company&&!$r->address?'Kiểm tra địa chỉ':null,$r->value<=0?'Kiểm tra giá trị':null])) ?: 'Đối chiếu thuế và bản gốc' }}</td></tr>
+                    <td class="wrap">{{ implode(' · ',array_filter([!$r->items?'Thiếu dòng hàng':null,$r->company&&!$r->vat?'Kiểm tra MST':null,$r->company&&!$r->address?'Kiểm tra địa chỉ':null,$r->value<=0?'Kiểm tra giá trị':null])) ?: 'Đối chiếu thuế và bản gốc' }}
+                    @if($draftEnabled)
+                        @if(isset($attempts[$r->id]))
+                            <b>{{ $attempts[$r->id]==='sent'?'Đã gửi nháp':'Cần đối chiếu trạng thái với Viettel' }}</b>
+                        @else
+                            @can('accountings.ledger.manage')
+                                <form class="tools mt-2" method="post" action="{{ route('accountings.ledger.invoice-draft') }}">
+                                    @csrf
+                                    <input type="hidden" name="branch" value="{{ $branch }}"><input type="hidden" name="payment" value="{{ $r->id }}">
+                                    <select class="form-select w-auto" name="vat" required><option value="">GTGT</option>@foreach([0,5,8,10] as $rate)<option value="{{ $rate }}">{{ $rate }}%</option>@endforeach</select>
+                                    <label><input required type="checkbox" name="confirm"> Dữ liệu thử, giá gồm thuế</label>
+                                    <button class="vbtn">Gửi nháp thử</button>
+                                </form>
+                            @endcan
+                        @endif
+                    @endif
+                    </td></tr>
             @empty
                 <tr><td colspan="6" class="empty">Chưa có phiếu bán thành công trong tháng.</td></tr>
             @endforelse

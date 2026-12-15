@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'sinvoice_sandbox' => env('SINVOICE_SANDBOX_ORIGIN'),
 
     /*
     |--------------------------------------------------------------------------

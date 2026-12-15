@@ -5,7 +5,9 @@
         'Bán hàng' => ['sale'=>'shopping-cart','sale_return'=>'receipt-refund'],
         'Mua hàng' => ['purchase'=>'truck','purchase_return'=>'truck-return'],
         'Kho hàng' => ['inventory'=>'package','cogs'=>'calculator','restore'=>'arrow-back-up'],
-        'Tiền và công nợ' => ['cash'=>'wallet','debts'=>'users','match'=>'arrows-exchange'],
+        'Tài sản và sản xuất' => ['assets'=>'building','tools'=>'tools','costing'=>'calculator'],
+        'Tiền và công nợ' => ['cash'=>'wallet','forex'=>'arrows-exchange','debts'=>'users','match'=>'arrows-exchange'],
+        'Thuế thu nhập' => ['annual'=>'file-text'],
         'Sổ và báo cáo' => ['accounts'=>'books','balance'=>'scale','finance'=>'chart-bar','position'=>'chart-pie','household'=>'building-store','tax'=>'receipt','taxbook'=>'list-details'],
         'Cuối kỳ' => ['closing'=>'transfer','periods'=>'calendar'],
     ];
