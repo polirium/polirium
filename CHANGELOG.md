@@ -4,6 +4,27 @@ All notable changes to Polirium are documented here. Versions follow
 [Semantic Versioning](https://semver.org/). Each release on GitHub carries a
 self-contained package that the in-app updater installs.
 
+## [1.2.0] - 2026-12-19
+
+### Added
+- Vietnamese accounting and HR/payroll are optional modules. Fresh web and
+  CLI installs leave both inactive. Upgrades preserve existing selections.
+  Enable them in Module Management and assign the required permissions.
+- Vietnamese accounting includes journals, approval, reconciliation, period
+  closing, asset schedules, costing and foreign currency settlement. Payroll
+  includes attendance, approval, payment records and accounting integration.
+- Viettel invoice drafts require a configured sandbox. Annual tax worksheets
+  are for reconciliation and do not submit returns.
+
+### Upgrade notes
+- The existing Accounting module remains separate. Early adopters of the
+  integrated ledger should enable vnaccounting and review role permissions
+  using platform/modules/vnaccounting/README.md. Existing ledger data is retained.
+
+### Fixed
+- Includes the fixes listed for 1.1.1, hosting compatibility under open_basedir,
+  supplier return item selection, customer email validation and dashboard dates.
+
 ## [1.1.1] - 2026-10-20
 
 ### Security

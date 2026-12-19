@@ -167,7 +167,7 @@ class InstallPolirium implements InstallerStep
         /** @var ModuleManager $moduleManager */
         $moduleManager = app(ModuleManager::class);
         $moduleManager->discover();
-        $modules = Module::pending()->orderBy('name')->pluck('name')->values()->all();
+        $modules = $moduleManager->pendingDefaults();
 
         $mayEnablePendingModules = session()->get(ChooseDatabaseAction::SESSION_MODE) === ChooseDatabaseAction::MODE_FRESH
             || ! (bool) session()->get(ChooseDatabaseAction::SESSION_HAD_MODULES, false);
@@ -188,6 +188,9 @@ class InstallPolirium implements InstallerStep
 
         /** @var ModuleManager $moduleManager */
         $moduleManager = app(ModuleManager::class);
+
+        // A session may have been started before the module defaults changed.
+        $modules = array_intersect($modules, $moduleManager->pendingDefaults());
 
         // Enabling a single module per HTTP request leaves the next request
         // booting a partially-enabled application. Some module menus reference

@@ -58,6 +58,8 @@ jobs:
           cp .env.example .env
           php artisan key:generate --force
           vendor/bin/phpunit --colors=never
+          php tests/vn-module.php
+          php tests/accounting-operations.php
           rm .env
 
       - name: Install production dependencies
