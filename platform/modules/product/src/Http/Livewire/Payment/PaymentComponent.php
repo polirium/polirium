@@ -274,12 +274,7 @@ class PaymentComponent extends Component
     {
         if (isset_value($this->search['customer'])) {
             return Customer::select(['id', 'name', 'code', 'phone', 'email'])
-            ->where(function ($q) {
-                $q->where('name', 'like', "%{$this->search['customer']}%")
-                ->orWhere('phone', 'like', "%{$this->search['customer']}%")
-                ->orWhere('email', 'like', "%{$this->search['customer']}%")
-                ;
-            })
+            ->searchContact((string) $this->search['customer'])
             ->limit(50)
             ->get();
         }

@@ -179,5 +179,5 @@
     @livewire('modules/product::payment.draft-payment-list', [], key('global-draft-list-modal'))
 
     {{-- Select Refund Invoice Modal (Shared) --}}
-    @livewire('modules/product::payment.modal.modal-select-refund-invoice')
+    @livewire('modules/product::payment.modal.modal-select-refund-invoice', [], key('pos-v2-select-refund-invoice'))
 </div>

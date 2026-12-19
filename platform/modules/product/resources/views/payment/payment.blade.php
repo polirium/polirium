@@ -276,9 +276,10 @@
                             </button>
                         </div>
                     @else
-                        <div class="d-flex align-items-center gap-1">
-                            <div class="flex-grow-1">
+                        <div class="d-flex align-items-start gap-1">
+                            <div class="flex-grow-1" style="min-width: 0">
                                 <x-form::autocomplete
+                                    :inline="true" type="search" autocomplete="off"
                                     wire:model.live.debounce.300ms="search.customer"
                                     placeholder="{{ trans('modules/product::product.search_customer_placeholder') }}"
                                     class="mb-0"
@@ -450,7 +451,7 @@
     </div>
 
     {{-- Modals --}}
-    @livewire('modules/product::payment.modal.modal-payment-type', compact("tab_selected"), "modules/product::v2.modal.payment-type-{$tab_selected}")
+    @livewire('modules/product::payment.modal.modal-payment-type', compact("tab_selected"), key("pos-payment-type-{$tab_selected}"))
     {{-- Draft list and create-customer/channel/partner modals are shared, in tab.blade.php --}}
 
     @push('scripts')

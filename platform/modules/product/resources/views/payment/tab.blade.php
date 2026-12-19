@@ -237,14 +237,14 @@
     </div>
 
     {{-- Global Modals --}}
-    @livewire('modules/product::payment.modal.modal-create-sale-channel')
-    @livewire('modules/product::payment.modal.modal-create-partner-delivery')
-    @livewire('modules/customer::index.modal.modal-create-customer')
-    @livewire('modules/customer::index.modal.modal-create-customer-group')
+    @livewire('modules/product::payment.modal.modal-create-sale-channel', [], key('pos-create-sale-channel'))
+    @livewire('modules/product::payment.modal.modal-create-partner-delivery', [], key('pos-create-partner-delivery'))
+    @livewire('modules/customer::index.modal.modal-create-customer', [], key('pos-create-customer'))
+    @livewire('modules/customer::index.modal.modal-create-customer-group', [], key('pos-create-customer-group'))
 
     {{-- One draft list for every tab: the button passes its tab id --}}
     @livewire('modules/product::payment.draft-payment-list', [], key('pos-draft-list'))
 
     {{-- Select Refund Invoice Modal (Shared) --}}
-    @livewire('modules/product::payment.modal.modal-select-refund-invoice')
+    @livewire('modules/product::payment.modal.modal-select-refund-invoice', [], key('pos-select-refund-invoice'))
 </div>

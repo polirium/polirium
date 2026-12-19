@@ -69,7 +69,13 @@ class InvoiceStatsWidget extends AbstractWidget
      */
     protected function totals(string $model, array $range): object
     {
-        return $model::query()
+        $query = $model::query();
+
+        if ($model === Receipt::class) {
+            $query->effective();
+        }
+
+        return $query
             ->whereDate('date', '>=', $range[0]->toDateString())
             ->whereDate('date', '<=', $range[1]->toDateString())
             ->when(user_branch(), fn ($query, $branchId) => $query->where('branch_id', $branchId))

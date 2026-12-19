@@ -2,11 +2,13 @@
 
 namespace Polirium\Modules\Accounting\Http\Model;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Polirium\Core\Base\Http\Models\BaseModel;
 use Polirium\Core\Base\Http\Models\Branch\Branch;
 use Polirium\Core\Base\Http\Models\User;
 use Polirium\Core\Base\Services\DocumentNumber;
+use Polirium\Modules\Product\Http\Model\Payment\Payment as SaleInvoice;
 
 class Receipt extends BaseModel
 {
@@ -35,6 +37,24 @@ class Receipt extends BaseModel
             if (empty($receipt->code) || preg_match('/^PT\/\d{5,}$/', $receipt->code)) {
                 $receipt->code = DocumentNumber::next('PT', $receipt->getTable());
             }
+        });
+    }
+
+    /**
+     * Keep vouchers for audit, but exclude receipts for voided sales from totals.
+     * Deriving validity from the invoice also handles historical cancellations
+     * and every cancellation entry point without deleting financial history.
+     */
+    public function scopeEffective(Builder $query): Builder
+    {
+        $invoiceTypes = array_unique([SaleInvoice::class, (new SaleInvoice())->getMorphClass()]);
+
+        return $query->where(function (Builder $receipts) use ($invoiceTypes): void {
+            $receipts->whereNull('finance_type')
+                ->orWhereNotIn('finance_type', $invoiceTypes)
+                ->orWhereHasMorph('finance', [SaleInvoice::class], function (Builder $invoices): void {
+                    $invoices->whereNotIn('status', ['cancel', 'cancelled', 'failed', 'delivery_failed']);
+                });
         });
     }
 

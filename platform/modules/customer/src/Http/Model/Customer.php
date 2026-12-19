@@ -2,6 +2,7 @@
 
 namespace Polirium\Modules\Customer\Http\Model;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Polirium\Core\Base\Http\Models\BaseModel;
@@ -14,6 +15,38 @@ use Polirium\Core\Base\Http\Models\Ward;
 class Customer extends BaseModel
 {
     protected $table = 'customers';
+
+    public function scopeSearchContact(Builder $query, string $term): Builder
+    {
+        $term = trim($term);
+        $digits = preg_replace('/\D+/', '', $term);
+        $phones = $digits !== '' && preg_match('/^[\d\s+().\-\/]+$/u', $term) ? [$digits] : [];
+        if (strlen($digits) >= 9 && $phones !== []) {
+            if (str_starts_with($digits, '0')) {
+                $phones[] = '84' . substr($digits, 1);
+            } elseif (str_starts_with($digits, '84')) {
+                $phones[] = '0' . substr($digits, 2);
+            }
+        }
+
+        return $query->where(function (Builder $search) use ($term, $phones) {
+            foreach (['name', 'code', 'email', 'phone', 'phone2'] as $field) {
+                $search->orWhere($this->qualifyColumn($field), 'like', '%' . $term . '%');
+            }
+            foreach (['phone', 'phone2'] as $field) {
+                $column = $search->getQuery()->getGrammar()->wrap($this->qualifyColumn($field));
+                $expression = "COALESCE({$column}, '')";
+                $bindings = [];
+                foreach ([' ', '.', '-', '(', ')', '+', '/', "\t", "\n", "\r", "\u{00A0}"] as $separator) {
+                    $expression = "REPLACE({$expression}, ?, '')";
+                    $bindings[] = $separator;
+                }
+                foreach ($phones as $phone) {
+                    $search->orWhereRaw("{$expression} LIKE ?", [...$bindings, '%' . $phone . '%']);
+                }
+            }
+        });
+    }
 
     protected $fillable = [
         'uuid',

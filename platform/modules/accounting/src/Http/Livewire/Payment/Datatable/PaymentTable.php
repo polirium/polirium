@@ -7,6 +7,7 @@ use Illuminate\Support\Carbon;
 use Polirium\Core\Support\Http\Livewire\Tables\BaseTable;
 use Polirium\Datatable\Column;
 use Polirium\Datatable\Components\SetUp\Exportable;
+use Polirium\Datatable\DataSource\Processors\Database\Handlers\SearchHandler;
 use Polirium\Datatable\Facades\PowerGrid;
 use Polirium\Datatable\PowerGridFields;
 use Polirium\Modules\Product\Http\Model\Payment\Payment;
@@ -197,7 +198,7 @@ final class PaymentTable extends BaseTable
             return;
         }
 
-        $export = new \Polirium\Modules\Accounting\Exports\InvoiceOverviewExport($this->filters);
+        $export = new \Polirium\Modules\Accounting\Exports\InvoiceOverviewExport($this->filters, $this->exportQuery());
 
         return $export->download('HoaDon_TongQuan_' . now()->format('dmY_His') . '.xlsx');
     }
@@ -210,9 +211,20 @@ final class PaymentTable extends BaseTable
             return;
         }
 
-        $export = new \Polirium\Modules\Accounting\Exports\InvoiceDetailExport($this->filters);
+        $export = new \Polirium\Modules\Accounting\Exports\InvoiceDetailExport($this->filters, $this->exportQuery());
 
         return $export->download('HoaDon_ChiTiet_' . now()->format('dmY_His') . '.xlsx');
+    }
+
+    protected function exportQuery(): Builder
+    {
+        // Reuse every sidebar constraint, including the current branch/customer.
+        // Keep relation-search OR clauses inside a group so they cannot bypass it.
+        return $this->filterQuery()->when($this->search !== '', function (Builder $query): void {
+            $query->where(function (Builder $searchQuery): void {
+                (new SearchHandler($this))->apply($searchQuery);
+            });
+        });
     }
 
     public function bulkCancel(): void

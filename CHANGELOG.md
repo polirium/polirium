@@ -4,6 +4,16 @@ All notable changes to Polirium are documented here. Versions follow
 [Semantic Versioning](https://semver.org/). Each release on GitHub carries a
 self-contained package that the in-app updater installs.
 
+## [1.2.1] - 2026-12-19
+
+### Fixed
+- Both POS layouts match pasted phone numbers, alternate contacts and customer codes.
+  Keep suggestions visible and route customer creation to the correct sale tab.
+- Recalculate purchase totals when Livewire sends the entire product collection.
+- Preserve invoice filters in Excel exports, respect cost visibility and exclude
+  voided sales from receipt totals on the invoice dashboard.
+- Refresh stale POS assets with versioned URLs and an authenticated refresh link.
+
 ## [1.2.0] - 2026-12-19
 
 ### Added

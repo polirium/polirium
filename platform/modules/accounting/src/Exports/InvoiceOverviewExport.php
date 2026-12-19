@@ -2,6 +2,7 @@
 
 namespace Polirium\Modules\Accounting\Exports;
 
+use Illuminate\Database\Eloquent\Builder;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Polirium\Modules\Product\Http\Model\Payment\Payment;
@@ -9,7 +10,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class InvoiceOverviewExport
 {
-    public function __construct(protected array $filters = [])
+    public function __construct(protected array $filters = [], protected ?Builder $query = null)
     {
     }
 
@@ -18,6 +19,11 @@ class InvoiceOverviewExport
         $templatePath = base_path('platform/modules/accounting/resources/templates/invoice_overview_template.xlsx');
         $spreadsheet = IOFactory::load($templatePath);
         $sheet = $spreadsheet->getActiveSheet();
+        $showCost = (bool) auth()->user()?->can('accountings.dashboard.cogs');
+
+        if ($showCost) {
+            $sheet->setCellValue('I1', 'Giá vốn');
+        }
 
         // Clear sample data rows (keep row 1 header)
         $lastDataRow = $sheet->getHighestRow();
@@ -26,20 +32,8 @@ class InvoiceOverviewExport
         }
 
         // Query data
-        $payments = Payment::query()
-            ->with(['customer', 'saleChannel'])
-            ->when(user_branch(), fn ($q) => $q->where('branch_id', user_branch()))
-            ->when($this->filters['date'] ?? null, function ($q, $date) {
-                $dates = explode(' to ', $date);
-                if (count($dates) === 2) {
-                    $q->whereBetween('created_at', [$dates[0] . ' 00:00:00', $dates[1] . ' 23:59:59']);
-                } else {
-                    $q->whereDate('created_at', $date);
-                }
-            })
-            ->when($this->filters['status_checked'] ?? null, function ($q, $statuses) {
-                $q->whereIn('status', $statuses);
-            })
+        $payments = $this->paymentQuery()
+            ->with($showCost ? ['customer', 'saleChannel', 'products.product'] : ['customer', 'saleChannel'])
             ->orderByDesc('id')
             ->get();
 
@@ -63,6 +57,14 @@ class InvoiceOverviewExport
             $sheet->setCellValue("G{$row}", (float) ($payment->value ?? 0));
             $sheet->setCellValue("H{$row}", (float) ($payment->cod_amount ?? 0));
 
+            if ($showCost) {
+                $cost = $payment->products->sum(
+                    fn ($item) => (float) ($item->product?->cost ?? 0) * (float) $item->amount,
+                );
+                $sheet->setCellValue("I{$row}", $cost);
+                $sheet->getStyle("I{$row}")->getNumberFormat()->setFormatCode('#,##0');
+            }
+
             // Apply number format matching template
             $sheet->getStyle("G{$row}")->getNumberFormat()->setFormatCode('#,##0');
             $sheet->getStyle("H{$row}")->getNumberFormat()->setFormatCode('#,##0');
@@ -72,7 +74,8 @@ class InvoiceOverviewExport
 
         // Recreate the proper KiotViet ListObject / Excel Table which defines the blue header style and stripes.
         $lastRow = max(1, $row - 1);
-        $tableRange = "A1:H{$lastRow}";
+        $lastColumn = $showCost ? 'I' : 'H';
+        $tableRange = "A1:{$lastColumn}{$lastRow}";
         $table = new \PhpOffice\PhpSpreadsheet\Worksheet\Table($tableRange, 'InvoiceOverview');
         $tableStyle = new \PhpOffice\PhpSpreadsheet\Worksheet\Table\TableStyle();
         // The template specifically uses TableStyleMedium2 for blue headers and alternating rows
@@ -90,5 +93,24 @@ class InvoiceOverviewExport
             'Content-Disposition' => 'attachment; filename="' . $filename . '"',
             'Cache-Control' => 'max-age=0',
         ]);
+    }
+
+    protected function paymentQuery(): Builder
+    {
+        if ($this->query !== null) {
+            return clone $this->query;
+        }
+
+        return Payment::query()
+            ->when(user_branch(), fn ($q) => $q->where('branch_id', user_branch()))
+            ->when($this->filters['date'] ?? null, function ($q, $date) {
+                $dates = explode(' to ', $date);
+                if (count($dates) === 2) {
+                    $q->whereBetween('created_at', [$dates[0] . ' 00:00:00', $dates[1] . ' 23:59:59']);
+                } else {
+                    $q->whereDate('created_at', $date);
+                }
+            })
+            ->when($this->filters['status_checked'] ?? null, fn ($q, $statuses) => $q->whereIn('status', $statuses));
     }
 }

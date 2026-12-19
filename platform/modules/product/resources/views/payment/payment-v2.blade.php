@@ -340,7 +340,7 @@
                                     </div>
                                     <div class="btn-list">
                                         <button type="button" class="btn btn-icon btn-sm btn-ghost-warning"
-                                            wire:click="$dispatch('show-modal-create-customer', { id: {{ $payment['customer_id'] }} })">
+                                            wire:click="$dispatch('show-modal-create-customer', { id: {{ (int) $payment['customer_id'] }}, tab: '{{ $tab_selected }}' })">
                                             {!! tabler_icon("edit") !!}
                                         </button>
                                         <button type="button" class="btn btn-icon btn-sm btn-ghost-danger"
@@ -350,9 +350,10 @@
                                     </div>
                                 </div>
                             @else
-                                <div class="d-flex align-items-end gap-1">
-                                    <div class="flex-grow-1">
+                                <div class="d-flex align-items-start gap-1">
+                                    <div class="flex-grow-1" style="min-width: 0">
                                         <x-form::autocomplete
+                                            :inline="true" type="search" autocomplete="off"
                                             wire:model.live.debounce.300ms="search.customer"
                                             placeholder="{{ trans('modules/product::product.search_customer_placeholder') }}"
                                             class="mb-0"
@@ -369,7 +370,7 @@
                                                 @endforeach
                                             @elseif (isset_value($search['customer']) && $this->customers?->count() == 0)
                                                 <x-form::autocomplete.item
-                                                    wire:click="$dispatch('show-modal-create-customer', { id: 0, name: '{{ addslashes($search['customer']) }}' })"
+                                                    wire:click="$dispatch('show-modal-create-customer', { id: 0, name: {{ \Illuminate\Support\Js::from((string) $search['customer']) }}, tab: '{{ $tab_selected }}' })"
                                                     class="cursor-pointer"
                                                 >
                                                     <div class="d-flex justify-content-between align-items-center">
@@ -384,7 +385,7 @@
                                     </div>
                                     <button type="button"
                                         class="btn btn-icon btn-ghost-success"
-                                        wire:click="$dispatch('show-modal-create-customer', { id: 0 })"
+                                        wire:click="$dispatch('show-modal-create-customer', { id: 0, tab: '{{ $tab_selected }}' })"
                                         title="{{ trans('Thêm khách hàng') }}">
                                         {!! tabler_icon('plus') !!}
                                     </button>
@@ -475,7 +476,7 @@
     </div>
 
     {{-- Modals --}}
-    @livewire('modules/product::payment.modal.modal-payment-type', compact("tab_selected"), "modules/product::v2.modal.payment-type-{$tab_selected}")
+    @livewire('modules/product::payment.modal.modal-payment-type', compact("tab_selected"), key("pos-v2-payment-type-{$tab_selected}"))
 
     @push('scripts')
         <script>

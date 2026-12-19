@@ -38,3 +38,11 @@ Route::middleware(['auth', 'can:system.update'])
         Route::post('stage', [SystemUpdateController::class, 'stage'])->name('stage');
         Route::post('rollback', [SystemUpdateController::class, 'rollback'])->name('rollback');
     });
+
+Route::middleware(['auth', 'can:sales.payment.index'])->prefix(admin_prefix())->group(function () {
+    Route::get('/client-refresh', [\App\Http\Controllers\ClientRefreshController::class, 'refresh'])->name('client.refresh');
+    Route::get('/client-version', [\App\Http\Controllers\ClientRefreshController::class, 'version'])->name('client.version');
+});
+
+Route::post(admin_prefix() . '/client-diagnostic', \App\Http\Controllers\ClientDiagnosticController::class)
+    ->middleware(['auth', 'can:sales.payment.index', 'throttle:20,1'])->name('client.diagnostic');

@@ -90,26 +90,30 @@ class OrderComponent extends Component
             ->toArray();
     }
 
-    public function updatedProducts(mixed $value, string $key) : void
+    public function updatedProducts(mixed $value, ?string $key = null): void
     {
-        $split = explode(".", $key);
-        $id = $split[0];
-        $col = $split[1];
+        // Livewire passes a null key when replacing the whole collection.
+        $ids = $key === null ? array_keys($this->products) : [explode('.', $key, 2)[0]];
+        foreach ($ids as $id) {
+            if (!isset($this->products[$id])) {
+                continue;
+            }
 
-        if ($col === 'amount' && (int)$value <= 0) {
-            $this->products[$id]['amount'] = 1;
+            $row = $this->products[$id];
+            if ((int) ($row['amount'] ?? 0) <= 0) {
+                $row['amount'] = $this->products[$id]['amount'] = 1;
+            }
+            $this->products[$id]['value'] = discount_value(
+                (float) ($row['price'] ?? 0) * (float) $row['amount'],
+                (float) ($row['discount_value'] ?? 0),
+                $row['discount_type'] ?? 'percent',
+            );
         }
-
-        $price = (float)$this->products[$id]['price'] * (float)$this->products[$id]['amount'];
-
-        $discount = discount_value($price, (float)$this->products[$id]['discount_value'], $this->products[$id]['discount_type'] ?? 'percent');
-
-        $this->products[$id]['value'] = $discount;
 
         $this->calculateTotals();
     }
 
-    public function updatedState($value, $key)
+    public function updatedState($value, $key = null)
     {
         $this->calculateTotals();
     }

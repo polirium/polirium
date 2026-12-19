@@ -2,6 +2,7 @@
 
 namespace Polirium\Modules\Accounting\Exports;
 
+use Illuminate\Database\Eloquent\Builder;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Polirium\Modules\Product\Http\Model\Payment\Payment;
@@ -9,7 +10,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class InvoiceDetailExport
 {
-    public function __construct(protected array $filters = [])
+    public function __construct(protected array $filters = [], protected ?Builder $query = null)
     {
     }
 
@@ -22,7 +23,7 @@ class InvoiceDetailExport
         // Capture number formats from template row 2 before clearing
         $numberFormatMap = [];
         for ($col = 1; $col <= 59; $col++) {
-            $cell = $sheet->getCellByColumnAndRow($col, 2);
+            $cell = $sheet->getCell([$col, 2]);
             $fmt = $cell->getStyle()->getNumberFormat()->getFormatCode();
             if ($fmt && $fmt !== 'General') {
                 $numberFormatMap[$col] = $fmt;
@@ -35,20 +36,8 @@ class InvoiceDetailExport
             $sheet->removeRow(2, $lastDataRow - 1);
         }
 
-        $payments = Payment::query()
+        $payments = $this->paymentQuery()
             ->with(['customer', 'saleChannel', 'branch', 'user', 'products.product', 'latestDelivery.partnerDelivery'])
-            ->when(user_branch(), fn ($q) => $q->where('branch_id', user_branch()))
-            ->when($this->filters['date'] ?? null, function ($q, $date) {
-                $dates = explode(' to ', $date);
-                if (count($dates) === 2) {
-                    $q->whereBetween('created_at', [$dates[0] . ' 00:00:00', $dates[1] . ' 23:59:59']);
-                } else {
-                    $q->whereDate('created_at', $date);
-                }
-            })
-            ->when($this->filters['status_checked'] ?? null, function ($q, $statuses) {
-                $q->whereIn('status', $statuses);
-            })
             ->orderByDesc('id')
             ->get();
 
@@ -97,8 +86,11 @@ class InvoiceDetailExport
                 $discountPercent = ($item->discount_type === 'percent') ? (float) ($item->discount_value ?? 0) : 0;
                 $discountNumber = ($item->discount_type === 'number') ? (float) ($item->discount_value ?? 0) : 0;
                 $qty = (int) ($item->amount ?? 0);
-                $price = (float) ($item->price ?? 0);
-                $lineTotal = ($qty * $price) - (($item->discount_type === 'number') ? $discountNumber : ($qty * $price * $discountPercent / 100));
+                $price = (float) ($item->value ?? 0);
+                $unitPriceAfterDiscount = $item->discount_type === 'number'
+                    ? $price - $discountNumber
+                    : $price * (1 - $discountPercent / 100);
+                $lineTotal = $qty * $unitPriceAfterDiscount;
 
                 // Col mapping: A=1 .. BG=59
                 $data = [
@@ -159,16 +151,16 @@ class InvoiceDetailExport
                     55 => $price,
                     56 => $discountPercent,
                     57 => $discountNumber,
-                    58 => $price,
+                    58 => $unitPriceAfterDiscount,
                     59 => $lineTotal,
                 ];
 
                 foreach ($data as $col => $value) {
-                    $sheet->setCellValueByColumnAndRow($col, $row, $value);
+                    $sheet->setCellValue([$col, $row], $value);
 
                     // Apply number format from template
                     if (isset($numberFormatMap[$col])) {
-                        $sheet->getStyleByColumnAndRow($col, $row)
+                        $sheet->getStyle([$col, $row])
                             ->getNumberFormat()
                             ->setFormatCode($numberFormatMap[$col]);
                     }
@@ -198,5 +190,24 @@ class InvoiceDetailExport
             'Content-Disposition' => 'attachment; filename="' . $filename . '"',
             'Cache-Control' => 'max-age=0',
         ]);
+    }
+
+    protected function paymentQuery(): Builder
+    {
+        if ($this->query !== null) {
+            return clone $this->query;
+        }
+
+        return Payment::query()
+            ->when(user_branch(), fn ($q) => $q->where('branch_id', user_branch()))
+            ->when($this->filters['date'] ?? null, function ($q, $date) {
+                $dates = explode(' to ', $date);
+                if (count($dates) === 2) {
+                    $q->whereBetween('created_at', [$dates[0] . ' 00:00:00', $dates[1] . ' 23:59:59']);
+                } else {
+                    $q->whereDate('created_at', $date);
+                }
+            })
+            ->when($this->filters['status_checked'] ?? null, fn ($q, $statuses) => $q->whereIn('status', $statuses));
     }
 }
